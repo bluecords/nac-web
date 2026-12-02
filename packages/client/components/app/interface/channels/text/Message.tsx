@@ -6,7 +6,7 @@ import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 import { decodeTime } from "ulid";
 
-import { useClient } from "@revolt/client";
+import { SYSTEM_USER_ID, isNotFound, useClient } from "@revolt/client";
 import { useTime } from "@revolt/i18n";
 import { Markdown } from "@revolt/markdown";
 import { useModals } from "@revolt/modal";
@@ -79,6 +79,12 @@ interface Props {
 }
 
 /**
+ * Authors already requested by the safety net in Message, so a long list of
+ * messages by one unseen person makes one request.
+ */
+const requestedAuthors = new Set<string>();
+
+/**
  * Render a Message with or without a tail
  */
 export function Message(props: Props) {
@@ -87,6 +93,24 @@ export function Message(props: Props) {
   const { t } = useLingui();
   const client = useClient();
   const { openModal } = useModals();
+
+  // Safety net for any loader that returns messages without their authors
+  // (search, pins, anything added later): fetch an author this device has
+  // never seen, once, so the message is never shown nameless.
+  onMount(() => {
+    const id = props.message.authorId;
+    if (!id || id === SYSTEM_USER_ID) return;
+    if (props.message.webhook || props.message.author) return;
+    if (requestedAuthors.has(id)) return;
+    requestedAuthors.add(id);
+    client()
+      .users.fetch(id)
+      // a NotFound stays in the set (asking again won't help); anything else
+      // (offline, ratelimited) may be retried by a later render
+      .catch((error) => {
+        if (!isNotFound(error)) requestedAuthors.delete(id);
+      });
+  });
 
   const [isHovering, setIsHovering] = createSignal(false);
 
@@ -312,7 +336,7 @@ export function Message(props: Props) {
             user
               ? floatingUserMenus(
                   user!,
-                  // TODO: try to fetch on demand member
+                  // may be undefined here; the card and menu fetch it
                   props.message.server?.getMember(user!.id),
                 )
               : {}

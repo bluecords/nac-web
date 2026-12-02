@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/solid-query";
 import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
+import { useClient, useServerMember } from "@revolt/client";
 import { useModals } from "@revolt/modal";
+import { useSmartParams } from "@revolt/routing";
 
 import { Profile } from "../features";
 
@@ -36,6 +38,17 @@ export function UserCard(
     object & { onClose: () => void },
 ) {
   const { openModal } = useModals();
+  const client = useClient();
+  const params = useSmartParams();
+
+  // Same member on every device: fetch it if this one has not cached it.
+  const { member } = useServerMember(
+    client,
+    () => props.user.id,
+    () => props.member?.server?.id ?? params().serverId,
+    () => props.member,
+  );
+
   const query = useQuery(() => ({
     queryKey: ["profile", props.user.id],
     queryFn: () => props.user.fetchProfile(),
@@ -66,21 +79,21 @@ export function UserCard(
         <Profile.Banner
           width={2}
           user={props.user}
-          member={props.member}
+          member={member()}
           bannerUrl={query.data?.animatedBannerURL}
           onClick={openFull}
         />
 
         <Profile.Actions
           user={props.user}
-          member={props.member}
+          member={member()}
           width={2}
           onClose={props.onClose}
         />
-        <Profile.Roles member={props.member} />
+        <Profile.Roles member={member()} />
         <Profile.Badges user={props.user} />
         <Profile.Status user={props.user} />
-        <Profile.Joined user={props.user} member={props.member} />
+        <Profile.Joined user={props.user} member={member()} />
         <Profile.Bio content={query.data?.content} onClick={openFull} />
       </Grid>
     </div>
