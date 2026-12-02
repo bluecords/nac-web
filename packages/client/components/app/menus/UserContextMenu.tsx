@@ -6,6 +6,7 @@ import type { Channel, Message, ServerMember, User } from "stoat.js";
 import {
   addFavorite,
   addIgnored,
+  canEditIdentity as canEditIdentityOf,
   isFavorite,
   isIgnored,
   removeFavorite,
@@ -102,7 +103,12 @@ export function UserContextMenu(props: {
    * Open direct message channel
    */
   function openDm() {
-    props.user.openDM().then((channel) => navigate(`/channel/${channel.id}`));
+    props.user.openDM().then((channel) => {
+      // close the card this menu may have come from, so it is not left
+      // floating over the conversation
+      dismissFloatingElements();
+      navigate(`/channel/${channel.id}`);
+    });
   }
 
   /**
@@ -321,15 +327,7 @@ export function UserContextMenu(props: {
    * Whether the user can edit identity on this server
    */
   function canEditIdentity() {
-    return (
-      member() &&
-      (props.user.self
-        ? member()!.server!.havePermission("ChangeNickname") ||
-          member()!.server!.havePermission("ChangeAvatar")
-        : (member()!.server!.havePermission("ManageNicknames") ||
-            member()!.server!.havePermission("RemoveAvatars")) &&
-          member()!.inferiorTo(member()!.server!.member!))
-    );
+    return canEditIdentityOf(member(), props.user);
   }
 
   /**
@@ -772,6 +770,9 @@ export function floatingUserMenus(
       member,
       // we could use message to display masquerade info in user card
     },
+    // One surface per person on a phone: holding a name opens the same card
+    // as tapping it. Desktop right-click still opens the menu directly.
+    longPressCard: true,
     /**
      * Build user context menu
      */

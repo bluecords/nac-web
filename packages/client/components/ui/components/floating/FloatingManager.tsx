@@ -242,7 +242,11 @@ function Floating(props: FloatingElement & { mouseX: number; mouseY: number }) {
           position: position.strategy,
           top: `${position.y ?? 0}px`,
           left: `${position.x ?? 0}px`,
-          "z-index": props.show()?.userCard ? "99" : "999",
+          // Card at 600: above the full-screen phone overlays (members,
+          // search, messages at 500) which now open people as this card, and
+          // still under dialogs (998) and menus (999) - its own "..." menu
+          // must land on top of it.
+          "z-index": props.show()?.userCard ? "600" : "999",
         }}
       >
         <Switch>

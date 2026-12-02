@@ -45,6 +45,7 @@ export {
 } from "./MediaConsent";
 export { memberRoles, setMemberRole } from "./MemberRoleEdits";
 export {
+  canEditIdentity,
   ensureServerMember,
   isNotFound,
   SYSTEM_USER_ID,
