@@ -178,6 +178,7 @@ export function Message(props: Props) {
                 ? props.message.animatedAvatarURL
                 : props.message.avatarURL
             }
+            fallback={props.message.username}
           />
         </div>
       }

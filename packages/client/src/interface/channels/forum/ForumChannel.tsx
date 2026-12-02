@@ -820,7 +820,11 @@ export function ForumChannel(props: ChannelPageProps) {
                               </InlineTags>
                             </Show>
                             <Meta>
-                              <Avatar src={post.animatedAvatarURL} size={18} />
+                              <Avatar
+                                src={post.animatedAvatarURL}
+                                size={18}
+                                fallback={post.username}
+                              />
                               <MetaName>
                                 <Text class="label" size="small">
                                   {post.username}

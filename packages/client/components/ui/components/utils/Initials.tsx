@@ -19,7 +19,7 @@ export type Props = {
 export function toInitials(input: string, maxLength = 2) {
   return input
     .split(/\s+/)
-    .map((x) => x[0])
+    .map((x) => [...x][0])
     .filter((x) => x)
     .slice(0, maxLength);
 }
