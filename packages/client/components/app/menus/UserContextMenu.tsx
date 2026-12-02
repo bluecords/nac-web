@@ -11,6 +11,7 @@ import {
   removeFavorite,
   removeIgnored,
   useClient,
+  useServerMember,
 } from "@revolt/client";
 import { useModals } from "@revolt/modal";
 import { useSmartParams } from "@revolt/routing";
@@ -59,8 +60,6 @@ export function UserContextMenu(props: {
   inCall?: boolean;
   isScreenshare?: boolean;
 }) {
-  // TODO: if we take serverId instead, we could dynamically fetch server member here
-  // same for the floating menu I guess?
   const state = useState();
   const client = useClient();
   const navigate = useNavigate();
@@ -68,6 +67,36 @@ export function UserContextMenu(props: {
 
   // server context
   const params = useSmartParams();
+
+  /**
+   * The server this menu is about: the member's own server if the caller
+   * passed one, else the message's/channel's server, else the page we are on.
+   */
+  const serverId = () =>
+    props.member?.server?.id ??
+    props.contextMessage?.channel?.serverId ??
+    props.channel?.serverId ??
+    params().serverId;
+
+  /**
+   * The member to act on. Fetched on open when this device has not cached it,
+   * so the staff items do not depend on what this phone happened to load.
+   */
+  const resolved = useServerMember(
+    client,
+    () => props.user.id,
+    serverId,
+    () => props.member,
+  );
+  const member = resolved.member;
+
+  /**
+   * The server in scope, for the "not a member" ban path
+   */
+  const server = () => {
+    const id = serverId();
+    return id ? client().servers.get(id) : undefined;
+  };
 
   /**
    * Open direct message channel
@@ -126,7 +155,7 @@ export function UserContextMenu(props: {
   function editIdentity() {
     openModal({
       type: "server_identity",
-      member: props.member!,
+      member: member()!,
     });
   }
 
@@ -148,7 +177,7 @@ export function UserContextMenu(props: {
   function editRoles() {
     openModal({
       type: "user_profile_roles",
-      member: props.member!,
+      member: member()!,
     });
   }
 
@@ -158,7 +187,7 @@ export function UserContextMenu(props: {
   function timeoutMember() {
     openModal({
       type: "timeout_member",
-      member: props.member!,
+      member: member()!,
     });
   }
 
@@ -166,7 +195,9 @@ export function UserContextMenu(props: {
    * Remove the member from the voice call they are in (they stay in the server)
    */
   function removeFromCall() {
-    props.member!.edit({ remove: ["VoiceChannel"] }).catch(showError);
+    member()!
+      .edit({ remove: ["VoiceChannel"] })
+      .catch(showError);
   }
 
   /**
@@ -175,7 +206,7 @@ export function UserContextMenu(props: {
   function kickMember() {
     openModal({
       type: "kick_member",
-      member: props.member!,
+      member: member()!,
     });
   }
 
@@ -185,7 +216,7 @@ export function UserContextMenu(props: {
   function banMember() {
     openModal({
       type: "ban_member",
-      member: props.member!,
+      member: member()!,
     });
   }
 
@@ -196,7 +227,7 @@ export function UserContextMenu(props: {
     openModal({
       type: "ban_non_member",
       user: props.user!,
-      server: client().servers.get(params().serverId!)!,
+      server: server()!,
     });
   }
 
@@ -291,13 +322,13 @@ export function UserContextMenu(props: {
    */
   function canEditIdentity() {
     return (
-      props.member &&
+      member() &&
       (props.user.self
-        ? props.member!.server!.havePermission("ChangeNickname") ||
-          props.member!.server!.havePermission("ChangeAvatar")
-        : (props.member!.server!.havePermission("ManageNicknames") ||
-            props.member!.server!.havePermission("RemoveAvatars")) &&
-          props.member!.inferiorTo(props.member!.server!.member!))
+        ? member()!.server!.havePermission("ChangeNickname") ||
+          member()!.server!.havePermission("ChangeAvatar")
+        : (member()!.server!.havePermission("ManageNicknames") ||
+            member()!.server!.havePermission("RemoveAvatars")) &&
+          member()!.inferiorTo(member()!.server!.member!))
     );
   }
 
@@ -306,10 +337,10 @@ export function UserContextMenu(props: {
    */
   function canEditRoles() {
     return (
-      props.member &&
-      (props.member?.server?.owner?.self ||
-        (props.member?.server?.havePermission("AssignRoles") &&
-          props.member.inferiorTo(props.member.server.member!)))
+      member() &&
+      (member()?.server?.owner?.self ||
+        (member()?.server?.havePermission("AssignRoles") &&
+          member()!.inferiorTo(member()!.server!.member!)))
     );
   }
 
@@ -323,8 +354,8 @@ export function UserContextMenu(props: {
     return (
       props.inCall &&
       !props.user.self &&
-      props.member?.server?.havePermission("MoveMembers") &&
-      props.member.inferiorTo(props.member.server.member!)
+      member()?.server?.havePermission("MoveMembers") &&
+      member()!.inferiorTo(member()!.server!.member!)
     );
   }
 
@@ -334,8 +365,8 @@ export function UserContextMenu(props: {
   function canKick() {
     return (
       !props.user.self &&
-      props.member?.server?.havePermission("KickMembers") &&
-      props.member.inferiorTo(props.member.server.member!)
+      member()?.server?.havePermission("KickMembers") &&
+      member()!.inferiorTo(member()!.server!.member!)
     );
   }
 
@@ -352,9 +383,9 @@ export function UserContextMenu(props: {
   function canTimeout() {
     return (
       !props.user.self &&
-      props.member?.server?.havePermission("TimeoutMembers") &&
-      props.member.inferiorTo(props.member.server.member!) &&
-      !props.member.hasPermission(props.member.server, "TimeoutMembers")
+      member()?.server?.havePermission("TimeoutMembers") &&
+      member()!.inferiorTo(member()!.server!.member!) &&
+      !member()!.hasPermission(member()!.server!, "TimeoutMembers")
     );
   }
 
@@ -364,8 +395,8 @@ export function UserContextMenu(props: {
   function canBan() {
     return (
       !props.user.self &&
-      props.member?.server?.havePermission("BanMembers") &&
-      props.member.inferiorTo(props.member.server.member!)
+      member()?.server?.havePermission("BanMembers") &&
+      member()!.inferiorTo(member()!.server!.member!)
     );
   }
 
@@ -373,11 +404,13 @@ export function UserContextMenu(props: {
    * Whether the user can ban a non-member in the current server
    */
   function canBanNonMember() {
+    // Before, this asked the (absent) member's server for BanMembers, so it
+    // could never be true. Now: the server answered "not a member" and we
+    // hold BanMembers on the server in scope.
     return (
       !props.user.self &&
-      props.member?.server?.havePermission("BanMembers") &&
-      params().serverId &&
-      !props.member
+      resolved.notMember() &&
+      server()?.havePermission("BanMembers")
     );
   }
 
@@ -394,278 +427,330 @@ export function UserContextMenu(props: {
     );
   }
 
+  /**
+   * Whether we hold any permission that adds staff items to this menu
+   */
+  function viewerIsStaff() {
+    const s = server();
+    if (!s) return false;
+    return (
+      s.owner?.self ||
+      (
+        [
+          "AssignRoles",
+          "KickMembers",
+          "BanMembers",
+          "TimeoutMembers",
+          "ManageNicknames",
+          "RemoveAvatars",
+          "MoveMembers",
+        ] as const
+      ).some((p) => s.havePermission(p))
+    );
+  }
+
+  // While a staff member's menu is still fetching the person's membership,
+  // show one "Loading" row instead of the menu. Rendering the menu early and
+  // letting Edit roles / Kick / Ban appear a moment later would shift every
+  // row under a finger that is already moving - a tap meant for "Add friend"
+  // could land on "Kick member". The menu appears once, complete.
   return (
-    <ContextMenu class="UserContextMenu">
-      {/* Voice controls */}
-      <Show when={props.inVoice && !props.user.self && !props.isScreenshare}>
-        <ContextMenuButton
-          onMouseDown={(e) => e.stopImmediatePropagation()}
-          onClick={(e) => e.stopImmediatePropagation()}
-        >
-          <Text class="label">
-            <Trans>Volume</Trans>
-          </Text>
-          <Slider
-            min={0}
-            max={3}
-            step={0.1}
-            value={state.voice.getUserVolume(props.user.id)}
-            onInput={(event) =>
-              state.voice.setUserVolume(
+    <Show
+      when={!(resolved.loading() && viewerIsStaff())}
+      fallback={
+        <ContextMenu class="UserContextMenu">
+          <ContextMenuButton>
+            <Trans>Loading…</Trans>
+          </ContextMenuButton>
+        </ContextMenu>
+      }
+    >
+      {renderMenu()}
+    </Show>
+  );
+
+  function renderMenu() {
+    return (
+      <ContextMenu class="UserContextMenu">
+        {/* Voice controls */}
+        <Show when={props.inVoice && !props.user.self && !props.isScreenshare}>
+          <ContextMenuButton
+            onMouseDown={(e) => e.stopImmediatePropagation()}
+            onClick={(e) => e.stopImmediatePropagation()}
+          >
+            <Text class="label">
+              <Trans>Volume</Trans>
+            </Text>
+            <Slider
+              min={0}
+              max={3}
+              step={0.1}
+              value={state.voice.getUserVolume(props.user.id)}
+              onInput={(event) =>
+                state.voice.setUserVolume(
+                  props.user.id,
+                  event.currentTarget.value,
+                )
+              }
+              labelFormatter={(label) => (label * 100).toFixed(0) + "%"}
+            />
+          </ContextMenuButton>
+          <ContextMenuButton
+            icon={MdMicOff}
+            onClick={() =>
+              state.voice.setUserMuted(
                 props.user.id,
-                event.currentTarget.value,
+                !state.voice.getUserMuted(props.user.id),
               )
             }
-            labelFormatter={(label) => (label * 100).toFixed(0) + "%"}
-          />
-        </ContextMenuButton>
-        <ContextMenuButton
-          icon={MdMicOff}
-          onClick={() =>
-            state.voice.setUserMuted(
-              props.user.id,
-              !state.voice.getUserMuted(props.user.id),
-            )
-          }
-          actionSymbol={
-            state.voice.getUserMuted(props.user.id) ? MdChecked : MdUnchecked
-          }
-        >
-          <Trans>Mute</Trans>
-        </ContextMenuButton>
-        <ContextMenuDivider />
-      </Show>
-      <Show when={props.isScreenshare && !props.user.self}>
-        <ContextMenuButton
-          onMouseDown={(e) => e.stopImmediatePropagation()}
-          onClick={(e) => e.stopImmediatePropagation()}
-        >
-          <Text class="label">
-            <Trans>Screen Share Volume</Trans>
-          </Text>
-          <Slider
-            min={0}
-            max={3}
-            step={0.1}
-            value={state.voice.getScreenShareVolume(props.user.id)}
-            onInput={(event) =>
-              state.voice.setScreenShareVolume(
+            actionSymbol={
+              state.voice.getUserMuted(props.user.id) ? MdChecked : MdUnchecked
+            }
+          >
+            <Trans>Mute</Trans>
+          </ContextMenuButton>
+          <ContextMenuDivider />
+        </Show>
+        <Show when={props.isScreenshare && !props.user.self}>
+          <ContextMenuButton
+            onMouseDown={(e) => e.stopImmediatePropagation()}
+            onClick={(e) => e.stopImmediatePropagation()}
+          >
+            <Text class="label">
+              <Trans>Screen Share Volume</Trans>
+            </Text>
+            <Slider
+              min={0}
+              max={3}
+              step={0.1}
+              value={state.voice.getScreenShareVolume(props.user.id)}
+              onInput={(event) =>
+                state.voice.setScreenShareVolume(
+                  props.user.id,
+                  event.currentTarget.value,
+                )
+              }
+              labelFormatter={(label) => (label * 100).toFixed(0) + "%"}
+            />
+          </ContextMenuButton>
+          <ContextMenuButton
+            icon={MdMicOff}
+            onClick={() =>
+              state.voice.setScreenShareMuted(
                 props.user.id,
-                event.currentTarget.value,
+                !state.voice.getScreenShareMuted(props.user.id),
               )
             }
-            labelFormatter={(label) => (label * 100).toFixed(0) + "%"}
-          />
-        </ContextMenuButton>
-        <ContextMenuButton
-          icon={MdMicOff}
-          onClick={() =>
-            state.voice.setScreenShareMuted(
-              props.user.id,
-              !state.voice.getScreenShareMuted(props.user.id),
-            )
-          }
-          actionSymbol={
-            state.voice.getScreenShareMuted(props.user.id)
-              ? MdChecked
-              : MdUnchecked
-          }
-        >
-          <Trans>Mute Screen Share</Trans>
-        </ContextMenuButton>
+            actionSymbol={
+              state.voice.getScreenShareMuted(props.user.id)
+                ? MdChecked
+                : MdUnchecked
+            }
+          >
+            <Trans>Mute Screen Share</Trans>
+          </ContextMenuButton>
 
-        <ContextMenuDivider />
-      </Show>
+          <ContextMenuDivider />
+        </Show>
 
-      {/* Quick actions: Profile, Favorite, Message, Mention */}
-      <ContextMenuButton icon={MdAccountCircle} onClick={openProfile}>
-        <Trans>Profile</Trans>
-      </ContextMenuButton>
-      <Show when={!props.user.self}>
-        <ContextMenuButton icon={MdStar} onClick={toggleFavoriteUser}>
-          <Switch fallback={<Trans>Add to favorites</Trans>}>
-            <Match when={favorited()}>
-              <Trans>Remove from favorites</Trans>
-            </Match>
-          </Switch>
+        {/* Quick actions: Profile, Favorite, Message, Mention */}
+        <ContextMenuButton icon={MdAccountCircle} onClick={openProfile}>
+          <Trans>Profile</Trans>
         </ContextMenuButton>
-      </Show>
-      <Show when={props.user.relationship === "Friend"}>
-        <ContextMenuButton icon={MdChat} onClick={openDm}>
-          <Trans>Message</Trans>
-        </ContextMenuButton>
-      </Show>
-      <Show when={props.channel?.type === "TextChannel"}>
-        <ContextMenuButton icon={MdAlternateEmail} onClick={mention}>
-          <Trans>Mention</Trans>
-        </ContextMenuButton>
-      </Show>
-
-      {/* DM-specific section */}
-      <Show when={props.channel?.type === "DirectMessage"}>
-        <ContextMenuDivider />
-        <ContextMenuButton icon={MdClose} onClick={closeDm} destructive>
-          <Trans>Close chat</Trans>
-        </ContextMenuButton>
-        <NotificationContextMenu channel={props.channel!} />
-      </Show>
-
-      {/* Server identity and roles */}
-      <Show when={canEditIdentity() || canEditRoles()}>
-        <ContextMenuDivider />
-        <Show when={canEditIdentity()}>
-          <ContextMenuButton icon={MdFace} onClick={editIdentity}>
-            <Switch fallback={<Trans>Edit identity</Trans>}>
-              <Match when={props.user.self}>
-                <Trans>Edit your identity</Trans>
+        <Show when={!props.user.self}>
+          <ContextMenuButton icon={MdStar} onClick={toggleFavoriteUser}>
+            <Switch fallback={<Trans>Add to favorites</Trans>}>
+              <Match when={favorited()}>
+                <Trans>Remove from favorites</Trans>
               </Match>
             </Switch>
           </ContextMenuButton>
         </Show>
-        <Show when={canEditRoles()}>
-          <ContextMenuButton icon={MdAssignmentInd} onClick={editRoles}>
-            <Trans>Edit roles</Trans>
+        <Show when={props.user.relationship === "Friend"}>
+          <ContextMenuButton icon={MdChat} onClick={openDm}>
+            <Trans>Message</Trans>
           </ContextMenuButton>
         </Show>
-      </Show>
+        <Show when={props.channel?.type === "TextChannel"}>
+          <ContextMenuButton icon={MdAlternateEmail} onClick={mention}>
+            <Trans>Mention</Trans>
+          </ContextMenuButton>
+        </Show>
 
-      {/* Social: friend requests */}
-      <Show
-        when={
-          !props.user.self &&
-          (props.user.relationship === "None" ||
-            props.user.relationship === "Incoming" ||
-            props.user.relationship === "Outgoing")
-        }
-      >
-        <ContextMenuDivider />
-        <Show when={props.user.relationship === "None" && !props.user.bot}>
-          <ContextMenuButton icon={MdPersonAddAlt} onClick={addFriend}>
-            <Trans>Add friend</Trans>
+        {/* DM-specific section */}
+        <Show when={props.channel?.type === "DirectMessage"}>
+          <ContextMenuDivider />
+          <ContextMenuButton icon={MdClose} onClick={closeDm} destructive>
+            <Trans>Close chat</Trans>
           </ContextMenuButton>
+          <NotificationContextMenu channel={props.channel!} />
         </Show>
-        <Show when={props.user.relationship === "Incoming"}>
-          <ContextMenuButton icon={MdPersonAddAlt} onClick={addFriend}>
-            <Trans>Accept friend request</Trans>
-          </ContextMenuButton>
-          <ContextMenuButton icon={MdCancel} onClick={removeFriend} destructive>
-            <Trans>Reject friend request</Trans>
-          </ContextMenuButton>
-        </Show>
-        <Show when={props.user.relationship === "Outgoing"}>
-          <ContextMenuButton icon={MdCancel} onClick={removeFriend} destructive>
-            <Trans>Cancel friend request</Trans>
-          </ContextMenuButton>
-        </Show>
-      </Show>
 
-      {/* Moderation: timeout, kick, ban */}
-      <Show
-        when={
-          canRemoveMemberFromGroup() ||
-          (props.member &&
-            (canRemoveFromCall() || canTimeout() || canKick() || canBan()))
-        }
-      >
-        <ContextMenuDivider />
-        <Show when={canRemoveMemberFromGroup()}>
-          <ContextMenuButton
-            icon={MdPersonRemove}
-            onClick={removeMember}
-            destructive
-          >
-            <Trans>Remove Member</Trans>
-          </ContextMenuButton>
+        {/* Server identity and roles */}
+        <Show when={canEditIdentity() || canEditRoles()}>
+          <ContextMenuDivider />
+          <Show when={canEditIdentity()}>
+            <ContextMenuButton icon={MdFace} onClick={editIdentity}>
+              <Switch fallback={<Trans>Edit identity</Trans>}>
+                <Match when={props.user.self}>
+                  <Trans>Edit your identity</Trans>
+                </Match>
+              </Switch>
+            </ContextMenuButton>
+          </Show>
+          <Show when={canEditRoles()}>
+            <ContextMenuButton icon={MdAssignmentInd} onClick={editRoles}>
+              <Trans>Edit roles</Trans>
+            </ContextMenuButton>
+          </Show>
         </Show>
-        <Show when={canRemoveFromCall()}>
-          <ContextMenuButton
-            icon={MdCallEnd}
-            onClick={removeFromCall}
-            destructive
-          >
-            <Trans>Remove from call</Trans>
-          </ContextMenuButton>
+
+        {/* Social: friend requests */}
+        <Show
+          when={
+            !props.user.self &&
+            (props.user.relationship === "None" ||
+              props.user.relationship === "Incoming" ||
+              props.user.relationship === "Outgoing")
+          }
+        >
+          <ContextMenuDivider />
+          <Show when={props.user.relationship === "None" && !props.user.bot}>
+            <ContextMenuButton icon={MdPersonAddAlt} onClick={addFriend}>
+              <Trans>Add friend</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={props.user.relationship === "Incoming"}>
+            <ContextMenuButton icon={MdPersonAddAlt} onClick={addFriend}>
+              <Trans>Accept friend request</Trans>
+            </ContextMenuButton>
+            <ContextMenuButton
+              icon={MdCancel}
+              onClick={removeFriend}
+              destructive
+            >
+              <Trans>Reject friend request</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={props.user.relationship === "Outgoing"}>
+            <ContextMenuButton
+              icon={MdCancel}
+              onClick={removeFriend}
+              destructive
+            >
+              <Trans>Cancel friend request</Trans>
+            </ContextMenuButton>
+          </Show>
         </Show>
-        <Show when={canTimeout()}>
-          <ContextMenuButton icon={MdTimer} onClick={timeoutMember}>
-            <Trans>Timeout member</Trans>
-          </ContextMenuButton>
+
+        {/* Moderation: timeout, kick, ban */}
+        <Show
+          when={
+            canRemoveMemberFromGroup() ||
+            (member() &&
+              (canRemoveFromCall() || canTimeout() || canKick() || canBan()))
+          }
+        >
+          <ContextMenuDivider />
+          <Show when={canRemoveMemberFromGroup()}>
+            <ContextMenuButton
+              icon={MdPersonRemove}
+              onClick={removeMember}
+              destructive
+            >
+              <Trans>Remove Member</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={canRemoveFromCall()}>
+            <ContextMenuButton
+              icon={MdCallEnd}
+              onClick={removeFromCall}
+              destructive
+            >
+              <Trans>Remove from call</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={canTimeout()}>
+            <ContextMenuButton icon={MdTimer} onClick={timeoutMember}>
+              <Trans>Timeout member</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={canKick()}>
+            <ContextMenuButton
+              icon={MdPersonRemove}
+              onClick={kickMember}
+              destructive
+            >
+              <Trans>Kick member</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={canBan()}>
+            <ContextMenuButton
+              icon={MdDoNotDisturbOn}
+              onClick={banMember}
+              destructive
+            >
+              <Trans>Ban member</Trans>
+            </ContextMenuButton>
+          </Show>
         </Show>
-        <Show when={canKick()}>
-          <ContextMenuButton
-            icon={MdPersonRemove}
-            onClick={kickMember}
-            destructive
-          >
-            <Trans>Kick member</Trans>
-          </ContextMenuButton>
-        </Show>
-        <Show when={canBan()}>
+        <Show when={canBanNonMember()}>
+          <ContextMenuDivider />
           <ContextMenuButton
             icon={MdDoNotDisturbOn}
-            onClick={banMember}
+            onClick={banUser}
             destructive
           >
-            <Trans>Ban member</Trans>
+            <Trans>Ban user</Trans>
           </ContextMenuButton>
         </Show>
-      </Show>
-      <Show when={canBanNonMember()}>
-        <ContextMenuDivider />
-        <ContextMenuButton
-          icon={MdDoNotDisturbOn}
-          onClick={banUser}
-          destructive
-        >
-          <Trans>Ban user</Trans>
-        </ContextMenuButton>
-      </Show>
 
-      {/* Safety: remove friend, block, report */}
-      <Show when={!props.user.self}>
-        <ContextMenuDivider />
-        <Show when={props.user.relationship === "Friend"}>
-          <ContextMenuButton
-            icon={MdPersonRemove}
-            onClick={removeFriend}
-            destructive
-          >
-            <Trans>Remove friend</Trans>
+        {/* Safety: remove friend, block, report */}
+        <Show when={!props.user.self}>
+          <ContextMenuDivider />
+          <Show when={props.user.relationship === "Friend"}>
+            <ContextMenuButton
+              icon={MdPersonRemove}
+              onClick={removeFriend}
+              destructive
+            >
+              <Trans>Remove friend</Trans>
+            </ContextMenuButton>
+          </Show>
+          <ContextMenuButton icon={MdVisibilityOff} onClick={toggleIgnoreUser}>
+            <Switch fallback={<Trans>Ignore user</Trans>}>
+              <Match when={ignored()}>
+                <Trans>Unignore user</Trans>
+              </Match>
+            </Switch>
           </ContextMenuButton>
+          <Show when={props.user.relationship !== "Blocked"}>
+            <ContextMenuButton icon={MdBlock} onClick={blockUser} destructive>
+              <Trans>Block user</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={props.user.relationship === "Blocked"}>
+            <ContextMenuButton icon={MdAddCircleOutline} onClick={unblockUser}>
+              <Trans>Unblock user</Trans>
+            </ContextMenuButton>
+          </Show>
+          <Show when={!props.user.privileged}>
+            <ContextMenuButton icon={MdReport} onClick={reportUser} destructive>
+              <Trans>Report user</Trans>
+            </ContextMenuButton>
+          </Show>
         </Show>
-        <ContextMenuButton icon={MdVisibilityOff} onClick={toggleIgnoreUser}>
-          <Switch fallback={<Trans>Ignore user</Trans>}>
-            <Match when={ignored()}>
-              <Trans>Unignore user</Trans>
-            </Match>
-          </Switch>
-        </ContextMenuButton>
-        <Show when={props.user.relationship !== "Blocked"}>
-          <ContextMenuButton icon={MdBlock} onClick={blockUser} destructive>
-            <Trans>Block user</Trans>
-          </ContextMenuButton>
-        </Show>
-        <Show when={props.user.relationship === "Blocked"}>
-          <ContextMenuButton icon={MdAddCircleOutline} onClick={unblockUser}>
-            <Trans>Unblock user</Trans>
-          </ContextMenuButton>
-        </Show>
-        <Show when={!props.user.privileged}>
-          <ContextMenuButton icon={MdReport} onClick={reportUser} destructive>
-            <Trans>Report user</Trans>
-          </ContextMenuButton>
-        </Show>
-      </Show>
 
-      {/* Developer tools */}
-      <Show when={state.settings.getValue("advanced:copy_id")}>
-        <ContextMenuDivider />
-        <ContextMenuButton icon={MdBadge} onClick={copyId}>
-          <Trans>Copy user ID</Trans>
-        </ContextMenuButton>
-      </Show>
-    </ContextMenu>
-  );
+        {/* Developer tools */}
+        <Show when={state.settings.getValue("advanced:copy_id")}>
+          <ContextMenuDivider />
+          <ContextMenuButton icon={MdBadge} onClick={copyId}>
+            <Trans>Copy user ID</Trans>
+          </ContextMenuButton>
+        </Show>
+      </ContextMenu>
+    );
+  }
 }
 
 /**

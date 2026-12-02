@@ -64,23 +64,25 @@ export function NotificationsWorker() {
     )
       return;
 
-    // Generate the title
+    // Generate the title. A sender this device has not loaded has no name;
+    // say "Unknown user" rather than "@undefined".
+    const sender = message.username ?? t`Unknown user`;
     let title;
     switch (message.channel!.type) {
       case "SavedMessages":
         return;
       case "DirectMessage":
-        title = `@${message.username}`;
+        title = `@${sender}`;
         break;
       case "Group":
         if (message.author?.id === "00000000000000000000000000") {
           title = message.channel?.name;
         } else {
-          title = `@${message.username} - ${message.channel?.name}`;
+          title = `@${sender} - ${message.channel?.name}`;
         }
         break;
       case "TextChannel":
-        title = `@${message.username} (#${message.channel?.name}, ${message.channel?.server?.name})`;
+        title = `@${sender} (#${message.channel?.name}, ${message.channel?.server?.name})`;
         break;
     }
 

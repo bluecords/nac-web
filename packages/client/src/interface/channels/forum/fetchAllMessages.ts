@@ -41,11 +41,17 @@ function retryAfter(error: unknown): number | undefined {
 async function fetchPage(channel: Channel, before: string | undefined) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await channel.fetchMessages({
+      // WithUsers, not plain fetchMessages: the plain call returns no
+      // authors, so anyone this device had not already met rendered with a
+      // blank name and avatar, and replying to them read "undefined"
+      // (Ryan Ash, NAC Adventures, 2026-11-26). This also loads their
+      // server membership, the same as a normal text channel does.
+      const { messages } = await channel.fetchMessagesWithUsers({
         sort: "Latest",
         limit: 100,
         ...(before ? { before } : {}),
       });
+      return messages;
     } catch (error) {
       const wait = retryAfter(error);
       if (wait === undefined || attempt >= MAX_RATELIMIT_RETRIES) throw error;
