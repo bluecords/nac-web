@@ -126,7 +126,11 @@ export function MessageReply(props: Props) {
             class={user()}
             use:floating={floatingUserMenusFromMessage(props.message!)}
           >
-            <Avatar src={props.message!.avatarURL} size={14} />
+            <Avatar
+              src={props.message!.avatarURL}
+              size={14}
+              fallback={props.message!.username}
+            />
             <NonBreakingText>
               <Username
                 colour={props.message!.roleColour!}

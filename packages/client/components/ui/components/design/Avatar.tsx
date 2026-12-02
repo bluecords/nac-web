@@ -1,4 +1,4 @@
-import { JSXElement, Show } from "solid-js";
+import { JSXElement, Show, createSignal } from "solid-js";
 
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
@@ -116,6 +116,11 @@ const FallbackBase = styled("div", {
  * Partially inspired by Adw.Avatar API, we allow users to specify a fallback component (usually just text) to display in case the URL is invalid.
  */
 export function Avatar(props: Props) {
+  // The URL that failed to load, so a picture whose file is gone shows the
+  // fallback instead of the browser's broken image. Kept as the URL rather than
+  // a flag: a new src is always given a chance.
+  const [failedSrc, setFailedSrc] = createSignal<string>();
+
   return (
     <ParentBase
       // @ts-expect-error not typed for some reason
@@ -147,7 +152,7 @@ export function Avatar(props: Props) {
               <Ripple />
             </Show>
             <Show
-              when={props.src}
+              when={props.src !== failedSrc() && props.src}
               keyed
               fallback={
                 <FallbackBase contrast={props.primaryContrast}>
@@ -159,7 +164,13 @@ export function Avatar(props: Props) {
                 </FallbackBase>
               }
             >
-              <Image src={props.src} draggable={false} />
+              {(src) => (
+                <Image
+                  src={src}
+                  draggable={false}
+                  onError={() => setFailedSrc(src)}
+                />
+              )}
             </Show>
           </Shape>
         </foreignObject>
