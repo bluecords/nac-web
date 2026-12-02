@@ -40,6 +40,17 @@ export function MobileMembersOverlay() {
   const params = useSmartParams();
   const client = useClient();
 
+  // Leaving this channel (e.g. Message on a person's card opens their DM)
+  // must take this full-screen list with it, or it sits over the DM and
+  // blocks every tap there.
+  createEffect(
+    on(
+      () => params().channelId,
+      () => closeMembers(),
+      { defer: true },
+    ),
+  );
+
   const channel = () => {
     const { channelId } = params();
     return channelId ? client()?.channels.get(channelId) : undefined;

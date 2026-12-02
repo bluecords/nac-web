@@ -156,6 +156,14 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
     const config = accessor();
 
     if (target === "userCard" && config.userCard) {
+      // One person on screen at a time. On a phone the tap that opens a
+      // card is not a press "elsewhere" to FloatingManager (its lift is
+      // suppressed), so a second person's card used to stack on the first.
+      if (!current?.userCard) {
+        for (const other of floatingElements()) {
+          if (other.element !== element && other.show()) other.hide();
+        }
+      }
       if (current?.userCard) {
         // desiredState === true means "make sure it is open", never "toggle":
         // a touch long-press is reported twice (our timer and the browser's

@@ -103,7 +103,12 @@ export function UserContextMenu(props: {
    * Open direct message channel
    */
   function openDm() {
-    props.user.openDM().then((channel) => navigate(`/channel/${channel.id}`));
+    props.user.openDM().then((channel) => {
+      // close the card this menu may have come from, so it is not left
+      // floating over the conversation
+      dismissFloatingElements();
+      navigate(`/channel/${channel.id}`);
+    });
   }
 
   /**

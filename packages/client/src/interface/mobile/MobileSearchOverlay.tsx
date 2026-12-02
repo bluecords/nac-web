@@ -1,6 +1,8 @@
-import { Show, createSignal, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on, onMount } from "solid-js";
 
 import { Channel } from "stoat.js";
+
+import { useSmartParams } from "@revolt/routing";
 
 import { TextSearchSidebar } from "../channels/text/TextSearchSidebar";
 import { useMobileNav } from "./MobileNavContext";
@@ -12,6 +14,20 @@ export function MobileSearchOverlay(props: { channel: Channel }) {
   const { searchOpen, closeSearch } = useMobileNav();
   const [query, setQuery] = createSignal("");
   let inputRef: HTMLInputElement | undefined;
+
+  // Same as the members list: going to another channel (a result, or
+  // Message on a person's card) closes this overlay.
+  const params = useSmartParams();
+  createEffect(
+    on(
+      () => params().channelId,
+      () => {
+        setQuery("");
+        closeSearch();
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(() => {
     if (searchOpen()) inputRef?.focus();
