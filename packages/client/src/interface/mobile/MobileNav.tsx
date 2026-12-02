@@ -27,6 +27,7 @@ import {
   useBackLayer,
 } from "@revolt/ui";
 
+import { FriendRequestBanner } from "../../FriendRequestBanner";
 import { ServerSidebar } from "../navigation/channels/ServerSidebar";
 import { useMobileNav } from "./MobileNavContext";
 
@@ -203,7 +204,14 @@ export function MobileNav(_props: {
           onClick={openNav}
         >
           <span style={{ "font-family": "Material Symbols Outlined", "font-size": "22px" }}>menu</span>
+          {/* Pending friend requests, visible without opening the menu (2026-12-01). */}
+          <Show when={pendingFriendRequests() > 0}>
+            <div style={{ position: "absolute", top: "-4px", right: "-4px" }}>
+              <Unreads size="18px" count={pendingFriendRequests()} unread />
+            </div>
+          </Show>
         </button>
+        <FriendRequestBanner />
       </Show>
 
       <Show when={navOpen()}>
@@ -326,7 +334,7 @@ export function MobileNav(_props: {
                 </span>
                 <Show when={pendingFriendRequests() > 0}>
                   <div style={{ position: "absolute", top: "4px", right: "4px" }}>
-                    <Unreads.Graphic count={pendingFriendRequests()} unread />
+                    <Unreads size="18px" count={pendingFriendRequests()} unread />
                   </div>
                 </Show>
               </button>
@@ -354,7 +362,7 @@ export function MobileNav(_props: {
                 </span>
                 <Show when={unreadDMCount() > 0}>
                   <div style={{ position: "absolute", top: "4px", right: "4px" }}>
-                    <Unreads.Graphic count={unreadDMCount()} unread />
+                    <Unreads size="18px" count={unreadDMCount()} unread />
                   </div>
                 </Show>
               </button>
