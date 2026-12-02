@@ -5,7 +5,7 @@ import { ServerMember, User } from "stoat.js";
 import { styled } from "styled-system/jsx";
 
 import { UserContextMenu } from "@revolt/app";
-import { isIgnored, removeIgnored } from "@revolt/client";
+import { canEditIdentity, isIgnored, removeIgnored } from "@revolt/client";
 import { useModals } from "@revolt/modal";
 
 import MdCancel from "@material-design-icons/svg/filled/cancel.svg?component-solid";
@@ -108,12 +108,7 @@ export function ProfileActions(props: {
       <Show
         when={
           props.member
-            ? props.user.self
-              ? props.member.server!.havePermission("ChangeNickname") ||
-                props.member.server!.havePermission("ChangeAvatar")
-              : (props.member.server!.havePermission("ManageNicknames") ||
-                  props.member.server!.havePermission("RemoveAvatars")) &&
-                props.member.inferiorTo(props.member!.server!.member!)
+            ? canEditIdentity(props.member, props.user)
             : props.user.self
         }
       >

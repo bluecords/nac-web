@@ -143,6 +143,11 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
   let lastTouchDownAt = 0;
   const TOUCH_GESTURE_MS = 1500;
 
+  // Set when a touch hold opened the user card (longPressCard), so the click
+  // that arrives as the finger lifts is not read as a second tap that closes
+  // it. Cleared by that click, or by the next touch.
+  let cardOpenedByHold = false;
+
   /**
    * Trigger a floating element
    */
@@ -152,7 +157,10 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
 
     if (target === "userCard" && config.userCard) {
       if (current?.userCard) {
-        setShow(undefined);
+        // desiredState === true means "make sure it is open", never "toggle":
+        // a touch long-press is reported twice (our timer and the browser's
+        // own contextmenu), and the second must not close the card.
+        if (desiredState !== true) setShow(undefined);
       } else if (!current) {
         setShow({ userCard: config.userCard });
       } else {
@@ -205,9 +213,55 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
   }
 
   /**
+   * Open the user card from a touch (a tap or a hold) on an element marked
+   * `longPressCard`, and swallow the one click the browser sends when the
+   * finger lifts.
+   *
+   * Two reasons that click must never be acted on:
+   * - It lands on whatever is under the finger NOW. A held card opens under
+   *   the finger, so the click hit the card's banner and opened the full
+   *   profile instead (measured 2026-12-01).
+   * - On a phone, touching a message makes room for its toolbar by pushing the
+   *   message down 48px (Container.tsx, the `touch` variant). The finger then
+   *   lifts over a different element, so the click went to the message row
+   *   and the name's own click handler never ran - tapping a name on a phone
+   *   had never opened the card. Touch pointers stay captured to the element
+   *   they started on, so the decision is made on pointerup instead.
+   *
+   * @param openOnly true for a hold (never closes), false for a tap (toggles)
+   */
+  function openCardFromTouch(openOnly: boolean) {
+    cardOpenedByHold = true;
+    trigger("userCard", openOnly ? true : undefined);
+    const swallowLiftClick = (ev: MouseEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      document.removeEventListener("click", swallowLiftClick, true);
+      cardOpenedByHold = false;
+    };
+    document.addEventListener("click", swallowLiftClick, true);
+    // Android sometimes sends no click after a hold: the next touch must not
+    // be swallowed.
+    document.addEventListener(
+      "pointerdown",
+      () => document.removeEventListener("click", swallowLiftClick, true),
+      { capture: true, once: true },
+    );
+    // FloatingManager closes cards on a mousedown outside them; the lift's
+    // mousedown is part of this gesture, not a press elsewhere.
+    suppressedDocumentClick = true;
+  }
+  /**
    * Handle click events
    */
   function onClick() {
+    // The click the browser sends when the finger lifts after a hold that
+    // already opened this card must not toggle it shut again.
+    if (cardOpenedByHold) {
+      cardOpenedByHold = false;
+      return;
+    }
     // TODO: handle shift+click for mention
     trigger("userCard");
   }
@@ -231,6 +285,17 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
     // handset and not in a browser.
     if (suppressNextClick) {
       suppressNextClick = false;
+      return;
+    }
+
+    const fromTouch =
+      event.type === "contextmenu" &&
+      Date.now() - lastTouchDownAt < TOUCH_GESTURE_MS;
+
+    // A person on a phone has one surface: the card. The browser's own
+    // long-press contextmenu therefore opens (never toggles) the card too.
+    if (fromTouch && accessor().longPressCard && accessor().userCard) {
+      trigger("userCard", true);
       return;
     }
 
@@ -415,6 +480,7 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
             // tap - reintroducing the dead-button symptom this fixes.
             suppressNextClick = false;
             suppressedDocumentClick = false;
+            cardOpenedByHold = false;
             longPressTimer = setTimeout(() => {
               longPressFired = true;
               // The click that follows this finger lift must not toggle the
@@ -423,7 +489,12 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
               // ...nor reach FloatingManager's "always dismiss on click"
               // document listener, which would close the menu we are opening.
               suppressedDocumentClick = true;
-              trigger("contextMenu", true);
+              if (accessor().longPressCard && accessor().userCard) {
+                // Same card a tap opens; its "..." is the menu.
+                openCardFromTouch(true);
+              } else {
+                trigger("contextMenu", true);
+              }
               element.addEventListener("click", swallowTrailingClick, true);
               // Vibrate briefly if supported (haptic feedback)
               if (navigator.vibrate) navigator.vibrate(30);
@@ -463,6 +534,20 @@ export function floating(element: HTMLElement, accessor: Accessor<Props>) {
               // Long-press behaviour is unchanged, and elements using the
               // default "contextmenu" handler still open ONLY on long press:
               // a tap must not open those.
+              // A short tap on a person (name, avatar, mention, member row):
+              // open their card here, from the touch itself. See
+              // openCardFromTouch for why the click cannot be trusted.
+              if (
+                e.type === "pointerup" &&
+                // a hold already opened it; lifting is not a second tap
+                !longPressFired &&
+                accessor().longPressCard &&
+                accessor().userCard
+              ) {
+                openCardFromTouch(false);
+                return;
+              }
+
               if (
                 e.type === "pointerup" &&
                 accessor().contextMenuHandler === "click"

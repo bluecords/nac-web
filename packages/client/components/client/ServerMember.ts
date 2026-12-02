@@ -176,3 +176,26 @@ export function useServerMember(
     notMember: () => status() === "not_member",
   };
 }
+
+/**
+ * Whether we may edit this member's server identity (nickname/avatar).
+ *
+ * The ONE copy of this rule. The card's pencil button and the menu's
+ * "Edit identity" each carried their own copy, and a phone-only member page
+ * had a third set of staff rules - copies drift, and a person then looked
+ * different depending on which screen you opened them from.
+ */
+export function canEditIdentity(
+  member: ServerMember | undefined,
+  user: { self: boolean },
+): boolean {
+  if (!member?.server) return false;
+  const server = member.server;
+  return user.self
+    ? server.havePermission("ChangeNickname") ||
+        server.havePermission("ChangeAvatar")
+    : (server.havePermission("ManageNicknames") ||
+        server.havePermission("RemoveAvatars")) &&
+        !!server.member &&
+        member.inferiorTo(server.member);
+}
