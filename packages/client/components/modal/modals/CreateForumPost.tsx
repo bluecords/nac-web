@@ -15,6 +15,7 @@ import {
   Row,
   Text,
 } from "@revolt/ui";
+import { resolveTypedMentions } from "@revolt/ui/components/utils/typedMentions";
 
 import { useModals } from "..";
 import { Modals } from "../types";
@@ -85,7 +86,11 @@ export function CreateForumPostModal(
       }
 
       const message = await props.channel.sendMessage({
-        content: group.controls.content.value,
+        content: resolveTypedMentions(
+          client(),
+          props.channel,
+          group.controls.content.value,
+        ),
         forum_title: group.controls.title.value,
         forum_tags: selectedTags().size ? [...selectedTags()] : undefined,
         ...(attachments.length ? { attachments } : {}),
