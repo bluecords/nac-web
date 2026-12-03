@@ -48,6 +48,8 @@ const completionTheme = EditorView.theme({
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected="true"]': {
     background:
       "color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)",
+    // CodeMirror's own theme makes the selected row white-on-blue
+    color: "var(--md-sys-color-on-surface)",
   },
   ".cm-completionDetail": {
     "min-width": "0",

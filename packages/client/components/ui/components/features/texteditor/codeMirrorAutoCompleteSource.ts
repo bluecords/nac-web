@@ -29,11 +29,46 @@ const MAPPED_EMOJI_KEYS = EMOJI_KEYS.map(
     }) as Completion,
 );
 
-const RE_match = /(?<!\w)[:@%#]\w*/;
+// usernames may contain letters of any script, digits, "_", "." and "-"
+const RE_match = /(?<!\w)(?:[:%#]\w*|@[\p{L}\p{N}_.-]*)/u;
 const RE_emojiValidFor = /(?<!\w):\w*/;
-const RE_mentionValidFor = /(?<!\w)@\w*/;
 const RE_roleValidFor = /(?<!\w)@\w*/;
 const RE_channelValidFor = /(?<!\w)#\w*/;
+
+/**
+ * Keep the people and roles with a name that contains what was typed: names
+ * starting with it first, then words starting with it, then the rest.
+ *
+ * Used instead of CodeMirror's own matching, which also accepts the typed
+ * letters scattered across a name, so "see you @home" could tag a stranger.
+ */
+function filterMentions(
+  options: (Completion & { names?: (string | undefined)[] })[],
+  typed: string,
+): Completion[] {
+  const query = typed.toLowerCase();
+
+  const rank = (option: (typeof options)[number]) =>
+    Math.min(
+      ...(option.names ?? [option.label.slice(1)]).map((raw) => {
+        const name = raw?.normalize("NFKC").toLowerCase() ?? "";
+        const at = name.indexOf(query);
+        if (at < 0 || !name) return Infinity;
+        if (at === 0) return 0;
+        return name.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(query))
+          ? 1
+          : 2;
+      }),
+    );
+
+  return options
+    .map((option) => ({ option, rank: rank(option) }))
+    .filter((entry) => entry.rank !== Infinity)
+    .sort(
+      (a, b) => a.rank - b.rank || a.option.label.localeCompare(b.option.label),
+    )
+    .map((entry) => entry.option);
+}
 
 export function codeMirrorAutoCompleteSource(
   searchSpace: Accessor<AutoCompleteSearchSpace>,
@@ -116,6 +151,14 @@ export function codeMirrorAutoCompleteSource(
       return {
         type: "user",
         label: ("@" + entry.displayName).normalize("NFKC"),
+        // people are known by a server nickname, display name and username
+        names: [
+          entry.displayName,
+          user.displayName,
+          user.username,
+          // a space ends the search, so let "@janedoe" find "Jane Doe"
+          entry.displayName?.replace(/\s+/g, ""),
+        ],
         displayLabel: entry.displayName,
         detail:
           entry.displayName !== user.username
@@ -173,8 +216,11 @@ export function codeMirrorAutoCompleteSource(
       case "@":
         return {
           from: token.from,
-          options: [...everyone(), ...staffRoles(), ...users()],
-          validFor: RE_mentionValidFor,
+          options: filterMentions(
+            [...everyone(), ...staffRoles(), ...users()],
+            normalizedText.slice(1),
+          ),
+          filter: false,
         } as CompletionResult;
       case "%":
         return {

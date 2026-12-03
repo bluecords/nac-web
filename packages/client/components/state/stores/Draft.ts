@@ -4,6 +4,7 @@ import { API, Channel, Client, Message } from "stoat.js";
 import { ulid } from "ulid";
 
 import { CONFIGURATION, insecureUniqueId } from "@revolt/common";
+import { resolveTypedMentions } from "@revolt/ui/components/utils/typedMentions";
 
 import { State } from "..";
 
@@ -445,6 +446,10 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
 
     // Send the message and clear the draft
     try {
+      if (content) {
+        data.content = resolveTypedMentions(client, channel, content);
+      }
+
       await channel.sendMessage(data, idempotencyKey);
 
       if (files) {
