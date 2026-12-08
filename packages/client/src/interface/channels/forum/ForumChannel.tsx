@@ -88,11 +88,7 @@ export function ForumChannel(props: ChannelPageProps) {
   // messages reload - so closing it also takes the id out of the address.
   // `replace`, because on phones this also runs from the back button, after
   // the post's history entry has already been popped. Reported 2026-12-08.
-  //
-  // True while the post opened on a phone still has its own history entry.
-  let postHistoryEntry = false;
   function closePost() {
-    postHistoryEntry = false;
     setSelectedPostId(undefined);
     if (params().messageId) {
       const serverId = params().serverId;
@@ -111,9 +107,13 @@ export function ForumChannel(props: ChannelPageProps) {
   // meant the next hardware back landed on the post's address again and the
   // deep-link effect reopened it under the channel drawer. So step back out
   // of that entry instead, and let MobileNav's popstate handler close the
-  // post exactly as the hardware back button does.
+  // post exactly as the hardware back button does. Only when the entry on top
+  // IS that post's (marked when pushed): if something else is on top - a
+  // menu or viewer still open, or the post deleted under one - close directly
+  // rather than step back out of the wrong entry.
   function leavePost() {
-    if (isMobile() && postHistoryEntry) {
+    const postId = selectedPostId();
+    if (isMobile() && postId && history.state?.forumPost === postId) {
       history.back();
       return;
     }
@@ -130,11 +130,9 @@ export function ForumChannel(props: ChannelPageProps) {
   // handling resumes once no post is open.
   createEffect(() => {
     if (isMobile() && selectedPostId()) {
-      history.pushState(null, "", location.href);
-      postHistoryEntry = true;
+      history.pushState({ forumPost: selectedPostId() }, "", location.href);
       setForumBackHandler(closePost);
     } else {
-      postHistoryEntry = false;
       setForumBackHandler(undefined);
     }
   });
