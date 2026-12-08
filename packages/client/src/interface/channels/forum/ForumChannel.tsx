@@ -88,7 +88,11 @@ export function ForumChannel(props: ChannelPageProps) {
   // messages reload - so closing it also takes the id out of the address.
   // `replace`, because on phones this also runs from the back button, after
   // the post's history entry has already been popped. Reported 2026-12-08.
+  //
+  // True while the post opened on a phone still has its own history entry.
+  let postHistoryEntry = false;
   function closePost() {
+    postHistoryEntry = false;
     setSelectedPostId(undefined);
     if (params().messageId) {
       const serverId = params().serverId;
@@ -102,6 +106,20 @@ export function ForumChannel(props: ChannelPageProps) {
     reload();
   }
 
+  // The in-post back arrow (and a remote delete of the open post). On phones
+  // the post owns a history entry (see the effect below); leaving it in place
+  // meant the next hardware back landed on the post's address again and the
+  // deep-link effect reopened it under the channel drawer. So step back out
+  // of that entry instead, and let MobileNav's popstate handler close the
+  // post exactly as the hardware back button does.
+  function leavePost() {
+    if (isMobile() && postHistoryEntry) {
+      history.back();
+      return;
+    }
+    closePost();
+  }
+
   // On mobile, opening a post pushes one buffer entry into browser history -
   // same idiom MobileNav.tsx uses for the channel drawer - and registers the
   // close action as the thing back should do first. Without this, the
@@ -113,8 +131,10 @@ export function ForumChannel(props: ChannelPageProps) {
   createEffect(() => {
     if (isMobile() && selectedPostId()) {
       history.pushState(null, "", location.href);
+      postHistoryEntry = true;
       setForumBackHandler(closePost);
     } else {
+      postHistoryEntry = false;
       setForumBackHandler(undefined);
     }
   });
@@ -931,7 +951,7 @@ export function ForumChannel(props: ChannelPageProps) {
                   ? params().messageId
                   : undefined
               }
-              onBack={closePost}
+              onBack={leavePost}
             />
           </Show>
         </MainColumn>
