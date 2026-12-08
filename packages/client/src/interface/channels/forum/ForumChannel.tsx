@@ -108,10 +108,20 @@ export function ForumChannel(props: ChannelPageProps) {
     state: "default",
   });
 
+  // Moving to another forum also closes the open post. Forum-to-forum keeps
+  // this component mounted (ChannelPage's ForumChannel <Match> just gets a new
+  // channel), so without this the previous forum's post stayed on screen under
+  // the new forum's header, and a reply typed there was sent to the new forum
+  // as a reply to a post it does not contain. Reported 2026-12-08 ("Stuck in
+  // Channel", NAC Help). Declared before the deep-link effect below, so a link
+  // straight to a post in the new forum still opens it.
   createEffect(
     on(
       () => props.channel.id,
-      () => setSidebarState({ state: "default" }),
+      () => {
+        setSidebarState({ state: "default" });
+        setSelectedPostId(undefined);
+      },
     ),
   );
 
