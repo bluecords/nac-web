@@ -92,15 +92,20 @@ export function ForumChannel(props: ChannelPageProps) {
     setSelectedPostId(undefined);
     if (params().messageId) {
       closedLinkId = params().messageId;
-      const serverId = params().serverId;
-      navigate(
-        serverId
-          ? `/server/${serverId}/channel/${props.channel.id}`
-          : `/channel/${props.channel.id}`,
-        { replace: true },
-      );
+      closeLinkAddress();
     }
     reload();
+  }
+
+  // Replace the address with the forum's own, dropping the post id.
+  function closeLinkAddress() {
+    const serverId = params().serverId;
+    navigate(
+      serverId
+        ? `/server/${serverId}/channel/${props.channel.id}`
+        : `/channel/${props.channel.id}`,
+      { replace: true },
+    );
   }
 
   // The in-post back arrow (and a remote delete of the open post). On phones
@@ -405,12 +410,21 @@ export function ForumChannel(props: ChannelPageProps) {
   // under the drawer. Back/forward onto that id is ignored; a fresh visit to
   // it (a link or notification tapped again, which is a push, not a pop)
   // opens it as normal. Reported 2026-12-08.
+  //
+  // `popping` is raised in the CAPTURE phase so it is set before the router's
+  // own popstate listener (added at startup) updates the address - that
+  // update lands in a microtask right after the router's listener, so this
+  // effect runs before any later bubble listener would. Lowered on the next
+  // macrotask, after the address change has been handled.
   let closedLinkId: string | undefined;
-  let lastPopAt = 0;
+  let popping = false;
   let lastMessageId: string | undefined;
-  const onPopState = () => (lastPopAt = performance.now());
-  window.addEventListener("popstate", onPopState);
-  onCleanup(() => window.removeEventListener("popstate", onPopState));
+  const onPopState = () => {
+    popping = true;
+    setTimeout(() => (popping = false), 0);
+  };
+  window.addEventListener("popstate", onPopState, true);
+  onCleanup(() => window.removeEventListener("popstate", onPopState, true));
 
   // Deep link: /server/x/channel/y/<messageId> should open the post that
   // message belongs to (the post itself, or the post a reply points at) and
@@ -421,10 +435,16 @@ export function ForumChannel(props: ChannelPageProps) {
     on([() => params().messageId, messages], ([messageId, all]) => {
       if (messageId !== lastMessageId) {
         lastMessageId = messageId;
-        const byHistory = performance.now() - lastPopAt < 1000;
-        if (messageId && !byHistory) closedLinkId = undefined;
+        if (messageId && !popping) closedLinkId = undefined;
       }
-      if (!messageId || messageId === closedLinkId) return;
+      if (!messageId) return;
+      if (messageId === closedLinkId) {
+        // Take the id out of this entry too, so the address never sits on a
+        // post that is not open (a later tap on the same link would then be a
+        // no-op for the router and never reach this effect).
+        closeLinkAddress();
+        return;
+      }
       const target = all.find((m) => m.id === messageId);
       if (!target) return; // not loaded yet, or not in this channel
       if (target.forumTitle) {
