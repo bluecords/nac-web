@@ -19,7 +19,7 @@ import { styled } from "styled-system/jsx";
 import { useClient } from "@revolt/client";
 import { Keybind, KeybindAction } from "@revolt/keybinds";
 import { useModals } from "@revolt/modal";
-import { useSmartParams } from "@revolt/routing";
+import { useNavigate, useSmartParams } from "@revolt/routing";
 import { useState } from "@revolt/state";
 import {
   computeUnreadInfo,
@@ -64,6 +64,7 @@ export function ForumChannel(props: ChannelPageProps) {
   const client = useClient();
   const { openModal } = useModals();
   const params = useSmartParams();
+  const navigate = useNavigate();
   const state = useState();
 
   const [selectedPostId, setSelectedPostId] = createSignal<string>();
@@ -81,8 +82,23 @@ export function ForumChannel(props: ChannelPageProps) {
 
   // Closing a post - shared by the in-post back arrow and the hardware/browser
   // back button (see the effect below and MobileNav.tsx's popstate handler).
+  //
+  // A post opened from a link or notification has its id in the address, and
+  // the deep-link effect below reopens whatever that id names each time the
+  // messages reload - so closing it also takes the id out of the address.
+  // `replace`, because on phones this also runs from the back button, after
+  // the post's history entry has already been popped. Reported 2026-12-08.
   function closePost() {
     setSelectedPostId(undefined);
+    if (params().messageId) {
+      const serverId = params().serverId;
+      navigate(
+        serverId
+          ? `/server/${serverId}/channel/${props.channel.id}`
+          : `/channel/${props.channel.id}`,
+        { replace: true },
+      );
+    }
     reload();
   }
 
@@ -186,7 +202,11 @@ export function ForumChannel(props: ChannelPageProps) {
   const [loading, setLoading] = createSignal(true);
 
   async function reload() {
+    // Dropped if the member moved to another forum while this was loading,
+    // so one forum's posts never land in the next one's list.
+    const channelId = props.channel.id;
     const msgs = await fetchAllMessages(props.channel);
+    if (props.channel.id !== channelId) return;
     setMessages(msgs);
     setLoading(false);
   }
