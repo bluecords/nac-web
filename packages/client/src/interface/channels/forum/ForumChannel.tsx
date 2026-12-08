@@ -91,6 +91,7 @@ export function ForumChannel(props: ChannelPageProps) {
   function closePost() {
     setSelectedPostId(undefined);
     if (params().messageId) {
+      closedLinkId = params().messageId;
       const serverId = params().serverId;
       navigate(
         serverId
@@ -397,6 +398,20 @@ export function ForumChannel(props: ChannelPageProps) {
 
   const posts = createMemo(() => messages().filter((m) => m.forumTitle));
 
+  // A linked post the member closed. On phones, history still holds entries
+  // with its id in the address below the one closePost rewrites (the page
+  // load, and MobileNav's back-opens-the-drawer buffer, 2026-09-11), so a back
+  // press after closing landed on one and the effect below reopened the post
+  // under the drawer. Back/forward onto that id is ignored; a fresh visit to
+  // it (a link or notification tapped again, which is a push, not a pop)
+  // opens it as normal. Reported 2026-12-08.
+  let closedLinkId: string | undefined;
+  let lastPopAt = 0;
+  let lastMessageId: string | undefined;
+  const onPopState = () => (lastPopAt = performance.now());
+  window.addEventListener("popstate", onPopState);
+  onCleanup(() => window.removeEventListener("popstate", onPopState));
+
   // Deep link: /server/x/channel/y/<messageId> should open the post that
   // message belongs to (the post itself, or the post a reply points at) and
   // highlight it. Without this a shared link or a notification tap just landed
@@ -404,7 +419,12 @@ export function ForumChannel(props: ChannelPageProps) {
   // changes; a stale highlight is cleared when the id goes away.
   createEffect(
     on([() => params().messageId, messages], ([messageId, all]) => {
-      if (!messageId) return;
+      if (messageId !== lastMessageId) {
+        lastMessageId = messageId;
+        const byHistory = performance.now() - lastPopAt < 1000;
+        if (messageId && !byHistory) closedLinkId = undefined;
+      }
+      if (!messageId || messageId === closedLinkId) return;
       const target = all.find((m) => m.id === messageId);
       if (!target) return; // not loaded yet, or not in this channel
       if (target.forumTitle) {
