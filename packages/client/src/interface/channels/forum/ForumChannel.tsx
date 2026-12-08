@@ -414,14 +414,15 @@ export function ForumChannel(props: ChannelPageProps) {
   // `popping` is raised in the CAPTURE phase so it is set before the router's
   // own popstate listener (added at startup) updates the address - that
   // update lands in a microtask right after the router's listener, so this
-  // effect runs before any later bubble listener would. Lowered on the next
-  // macrotask, after the address change has been handled.
+  // effect runs before any later bubble listener would. Lowered by the effect
+  // once it has used it; the timer is only a fallback for a back press that
+  // does not change the id (a transition can hold effects back briefly).
   let closedLinkId: string | undefined;
   let popping = false;
   let lastMessageId: string | undefined;
   const onPopState = () => {
     popping = true;
-    setTimeout(() => (popping = false), 0);
+    setTimeout(() => (popping = false), 500);
   };
   window.addEventListener("popstate", onPopState, true);
   onCleanup(() => window.removeEventListener("popstate", onPopState, true));
@@ -436,6 +437,7 @@ export function ForumChannel(props: ChannelPageProps) {
       if (messageId !== lastMessageId) {
         lastMessageId = messageId;
         if (messageId && !popping) closedLinkId = undefined;
+        popping = false;
       }
       if (!messageId) return;
       if (messageId === closedLinkId) {
