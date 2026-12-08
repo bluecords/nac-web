@@ -110,10 +110,18 @@ export function ForumChannel(props: ChannelPageProps) {
   // post exactly as the hardware back button does. Only when the entry on top
   // IS that post's (marked when pushed): if something else is on top - a
   // menu or viewer still open, or the post deleted under one - close directly
-  // rather than step back out of the wrong entry.
+  // rather than step back out of the wrong entry. Only for a post opened from
+  // a link (its id in the address): a post opened by tapping it leaves its
+  // entry in place as before, so the next back still opens the channel drawer
+  // instead of leaving the forum (or the installed app).
   function leavePost() {
     const postId = selectedPostId();
-    if (isMobile() && postId && history.state?.forumPost === postId) {
+    if (
+      isMobile() &&
+      postId &&
+      params().messageId &&
+      history.state?.forumPost === postId
+    ) {
       history.back();
       return;
     }
