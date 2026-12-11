@@ -10,7 +10,7 @@ import { useState } from "@revolt/state";
 import {
   recordEmojiUsage,
   useQuickReactions,
-} from "@revolt/ui/components/features/messaging/composition/picker";
+} from "@revolt/ui/components/features/messaging/composition/picker/emojiUsage";
 import { styled } from "styled-system/jsx";
 
 import MdAdd from "@material-design-icons/svg/outlined/add.svg?component-solid";

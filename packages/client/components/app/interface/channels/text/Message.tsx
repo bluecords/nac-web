@@ -14,6 +14,7 @@ import { useState } from "@revolt/state";
 import {
   Attachment,
   Avatar,
+  CompositionMediaPicker,
   Embed,
   LinkFallbackCard,
   MessageContainer,
@@ -27,7 +28,6 @@ import {
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
 import { startsWithPackPUA } from "@revolt/markdown/emoji/UnicodeEmoji";
-import { CompositionMediaPicker } from "@revolt/ui/components/features/messaging/composition/picker";
 import { isFinePointer } from "@revolt/ui/components/features/messaging/composition/picker/pointer";
 
 import { MessageContextMenu } from "../../../menus/MessageContextMenu";
