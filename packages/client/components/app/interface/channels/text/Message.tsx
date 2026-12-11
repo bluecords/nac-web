@@ -26,6 +26,8 @@ import {
 } from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
+import { startsWithPackPUA } from "@revolt/markdown/emoji/UnicodeEmoji";
+import { CompositionMediaPicker } from "@revolt/ui/components/features/messaging/composition/picker";
 import { isFinePointer } from "@revolt/ui/components/features/messaging/composition/picker/pointer";
 
 import { MessageContextMenu } from "../../../menus/MessageContextMenu";
@@ -154,6 +156,10 @@ export function Message(props: Props) {
    */
   const unreact = (emoji: string) => props.message.unreact(emoji);
 
+  // Phone: the long-press menu's "+" opens the full emoji picker. The picker
+  // lives here, not in the menu, because the menu closes on that tap.
+  let openReactionPicker: (() => void) | undefined;
+
   return (
     <MessageContainer
       message={props.message}
@@ -182,15 +188,22 @@ export function Message(props: Props) {
           />
         </div>
       }
-      // No long-press menu on a phone: it was too easy to trigger by accident,
-      // everything in it is in the toolbar that appears when the message is
-      // tapped (reply, react, edit, delete) or in its three-dot menu, and
-      // without it a long-press selects text the normal way. Right-click on
-      // desktop is unchanged.
+      // Phone, Discord-style (ruled 2026-12-10, replaces the 2026-09-21 "no
+      // long-press menu"): a tap never moves anything, a long-press opens this
+      // menu with quick reactions on top. There is no pop-up toolbar on touch
+      // (Container.tsx): it shifted the post mid-tap and taps hit the wrong
+      // thing. Right-click on desktop is unchanged.
       contextMenu={
         isFinePointer()
           ? () => <MessageContextMenu message={props.message} />
-          : undefined
+          : () => (
+              <MessageContextMenu
+                message={props.message}
+                quickReact={{
+                  onAddReaction: () => openReactionPicker?.(),
+                }}
+              />
+            )
       }
       timestamp={props.message.createdAt}
       edited={props.message.editedAt}
@@ -376,6 +389,28 @@ export function Message(props: Props) {
               : props.message.createdAt
           }
         />
+      </Show>
+      <Show when={!isFinePointer()}>
+        <CompositionMediaPicker
+          onMessage={() => {}}
+          onTextReplacement={(emoji) =>
+            react(
+              emoji.startsWith(":")
+                ? emoji.slice(1, emoji.length - 1)
+                : startsWithPackPUA(emoji)
+                  ? emoji.slice(1)
+                  : emoji,
+            )
+          }
+        >
+          {(trigger) => {
+            openReactionPicker = () => {
+              trigger.ref(document.getElementById(props.message.id));
+              trigger.onClickEmoji();
+            };
+            return null;
+          }}
+        </CompositionMediaPicker>
       </Show>
       <Reactions
         reactions={props.message.reactions as never as Map<string, Set<string>>}
