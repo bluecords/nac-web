@@ -21,6 +21,7 @@ import { useState } from "@revolt/state";
 import { Avatar, Ripple, TextField } from "@revolt/ui/components/design";
 import { Row } from "@revolt/ui/components/layout";
 
+import { recordUsage, usage } from "./emojiUsage";
 import { isFinePointer } from "./pointer";
 
 import emojiMapping from "../../../../../emojiMapping.json";
@@ -149,33 +150,7 @@ function matchRank(name: string, filterText: string) {
   return (ALIASES[name] ?? []).includes(q) ? 0 : 1;
 }
 
-const USAGE_KEY = "nac:emoji-usage";
 const FREQUENT_COUNT = 20;
-
-/**
- * How often this device has picked each emoji. Kept in this browser only: it
- * is a convenience, and a failed read or write must never break the picker.
- */
-function readUsage(): Record<string, number> {
-  try {
-    return JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const [usage, setUsage] = createSignal<Record<string, number>>(readUsage());
-
-function recordUsage(key: string) {
-  const next = { ...readUsage() };
-  next[key] = (next[key] ?? 0) + 1;
-  setUsage(next);
-  try {
-    localStorage.setItem(USAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* not saved; still counted for this session */
-  }
-}
 
 export function EmojiPicker() {
   const client = useClient();
