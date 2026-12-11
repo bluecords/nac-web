@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createSignal } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 
 import { Trans } from "@lingui-solid/solid/macro";
 import { File, Message } from "stoat.js";
@@ -7,14 +7,6 @@ import { useClient, useUser } from "@revolt/client";
 import { CustomEmoji, UnicodeEmoji } from "@revolt/markdown/emoji";
 import { useModals } from "@revolt/modal";
 import { useState } from "@revolt/state";
-import {
-  recordEmojiUsage,
-  useQuickReactions,
-} from "@revolt/ui/components/features/messaging/composition/picker";
-import { styled } from "styled-system/jsx";
-
-import MdAdd from "@material-design-icons/svg/outlined/add.svg?component-solid";
-import MdMoreHoriz from "@material-design-icons/svg/outlined/more_horiz.svg?component-solid";
 
 import MdBadge from "@material-design-icons/svg/outlined/badge.svg?component-solid";
 import MdContentCopy from "@material-design-icons/svg/outlined/content_copy.svg?component-solid";
@@ -43,35 +35,8 @@ import {
 /**
  * Context menu for messages
  */
-export function MessageContextMenu(props: {
-  message?: Message;
-  file?: File;
-  /**
-   * Phone long-press menu (Discord-style, ruled 2026-12-10): quick reactions on
-   * top, a "+" that opens the full picker, and no moderation actions until
-   * "More options" is pressed (the 2026-09-21 rule: none in the long-press).
-   */
-  quickReact?: { onAddReaction: () => void };
-}) {
+export function MessageContextMenu(props: { message?: Message; file?: File }) {
   const user = useUser();
-  const quick = useQuickReactions(5);
-  const [showModeration, setShowModeration] = createSignal(false);
-  const moderation = () => !props.quickReact || showModeration();
-  const canModerate = () =>
-    !!props.message?.channel?.havePermission("ManageMessages");
-
-  /**
-   * Toggle a quick reaction (like tapping a reaction chip)
-   */
-  function quickReact(key: string, reaction: string) {
-    const mine = props.message!.reactions.get(reaction)?.has(user()!.id);
-    if (mine) {
-      props.message!.unreact(reaction);
-    } else {
-      props.message!.react(reaction);
-      recordEmojiUsage(key);
-    }
-  }
   const state = useState();
   const client = useClient();
   const { openModal, showError } = useModals();
@@ -186,40 +151,6 @@ export function MessageContextMenu(props: {
         <ContextMenuDivider />
       </Show>
       <Show when={props.message}>
-        <Show
-          when={
-            props.quickReact && props.message!.channel?.havePermission("React")
-          }
-        >
-          <QuickRow>
-            <For each={quick()}>
-              {(entry) => (
-                <QuickButton
-                  type="button"
-                  aria-label={entry.text ?? entry.emoji?.name}
-                  onClick={() => quickReact(entry.key, entry.reaction)}
-                >
-                  <Switch>
-                    <Match when={entry.text}>
-                      <UnicodeEmoji emoji={entry.text!} />
-                    </Match>
-                    <Match when={entry.emoji}>
-                      <CustomEmoji id={entry.emoji!.id} />
-                    </Match>
-                  </Switch>
-                </QuickButton>
-              )}
-            </For>
-            <QuickButton
-              type="button"
-              aria-label="Add reaction"
-              onClick={() => props.quickReact!.onAddReaction()}
-            >
-              <MdAdd />
-            </QuickButton>
-          </QuickRow>
-          <ContextMenuDivider />
-        </Show>
         <Show when={props.message!.channel?.havePermission("SendMessage")}>
           <ContextMenuButton icon={MdReply} onClick={reply}>
             <Trans>Reply</Trans>
@@ -248,8 +179,7 @@ export function MessageContextMenu(props: {
         <Show
           when={
             props.message!.channel?.type === "DirectMessage" ||
-            (moderation() &&
-              props.message!.channel?.havePermission("ManageMessages"))
+            props.message!.channel?.havePermission("ManageMessages")
           }
         >
           <ContextMenuButton
@@ -281,7 +211,6 @@ export function MessageContextMenu(props: {
         </Show>
         <Show
           when={
-            moderation() &&
             props.message!.reactions.size &&
             props.message!.channel?.havePermission("ManageMessages")
           }
@@ -309,7 +238,6 @@ export function MessageContextMenu(props: {
         </Show>
         <Show
           when={
-            moderation() &&
             props.message!.reactions.size &&
             props.message!.channel?.havePermission("ManageMessages")
           }
@@ -324,7 +252,6 @@ export function MessageContextMenu(props: {
         </Show>
         <Show
           when={
-            moderation() &&
             props.message!.server &&
             props.message!.channel?.havePermission("ManageMessages")
           }
@@ -336,8 +263,7 @@ export function MessageContextMenu(props: {
         <Show
           when={
             props.message!.author?.self ||
-            (moderation() &&
-              props.message!.channel?.havePermission("ManageMessages"))
+            props.message!.channel?.havePermission("ManageMessages")
           }
         >
           <ContextMenuButton
@@ -362,50 +288,7 @@ export function MessageContextMenu(props: {
             <Trans>Copy message ID</Trans>
           </ContextMenuButton>
         </Show>
-        <Show when={!moderation() && canModerate()}>
-          <ContextMenuButton
-            icon={MdMoreHoriz}
-            onClick={(e: MouseEvent) => {
-              // Keep the menu open. FloatingManager's dismiss listener sits on
-              // document next to Solid's delegated handler, so only
-              // stopImmediatePropagation reaches it (as ContextMenuSubMenu).
-              e.stopImmediatePropagation();
-              setShowModeration(true);
-            }}
-          >
-            <Trans>More options</Trans>
-          </ContextMenuButton>
-        </Show>
       </Show>
     </ContextMenu>
   );
 }
-
-const QuickRow = styled("div", {
-  base: {
-    display: "flex",
-    gap: "var(--gap-sm)",
-    padding: "var(--gap-sm) var(--gap-md)",
-    justifyContent: "space-between",
-  },
-});
-
-const QuickButton = styled("button", {
-  base: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "40px",
-    height: "40px",
-    flexShrink: 0,
-    border: "none",
-    borderRadius: "50%",
-    cursor: "pointer",
-    fontSize: "24px",
-    color: "var(--md-sys-color-on-surface)",
-    fill: "var(--md-sys-color-on-surface)",
-    background: "var(--md-sys-color-surface-container-highest)",
-    "& img": { width: "24px", height: "24px" },
-    "& svg": { width: "24px", height: "24px" },
-  },
-});
