@@ -413,20 +413,24 @@ const EmojiItem = (props: { style: unknown; tabIndex: number; item: Item }) => {
       tabIndex={props.tabIndex}
       role="listitem"
       onClick={() => {
-        if (props.item.t === 2) {
-          recordUsage(`c:${props.item.emoji.id}`);
-          onTextReplacement(`:${props.item.emoji.id}:`);
-          close();
-        }
+        // Copy the item FIRST. `props.item` is a live getter into the virtual
+        // list (items()[index]); recordUsage() reorders the "Most used" rows,
+        // which changes what sits at this index. Reading props.item after it
+        // picked a neighbouring emoji, or a header/spacer ("undefined").
+        const item = props.item;
 
-        if (props.item.t === 4) {
-          recordUsage(`u:${props.item.name}`);
+        if (item.t === 2) {
+          onTextReplacement(`:${item.emoji.id}:`);
+          close();
+          recordUsage(`c:${item.emoji.id}`);
+        } else if (item.t === 4) {
           onTextReplacement(
-            `${UNICODE_EMOJI_PACK_PUA[state.settings.getValue("appearance:unicode_emoji")!] ?? ""}${props.item.text}`,
+            `${UNICODE_EMOJI_PACK_PUA[state.settings.getValue("appearance:unicode_emoji")!] ?? ""}${item.text}`,
           );
           // Close after a pick so the member can see what it did (on a phone
           // the picker covers the message it was added to). Reopen to add more.
           close();
+          recordUsage(`u:${item.name}`);
         }
       }}
     >
