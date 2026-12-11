@@ -366,8 +366,10 @@ export function MessageContextMenu(props: {
           <ContextMenuButton
             icon={MdMoreHoriz}
             onClick={(e: MouseEvent) => {
-              // Keep the menu open: the document click listener closes it.
-              e.stopPropagation();
+              // Keep the menu open. FloatingManager's dismiss listener sits on
+              // document next to Solid's delegated handler, so only
+              // stopImmediatePropagation reaches it (as ContextMenuSubMenu).
+              e.stopImmediatePropagation();
               setShowModeration(true);
             }}
           >

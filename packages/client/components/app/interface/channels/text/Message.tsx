@@ -158,6 +158,9 @@ export function Message(props: Props) {
 
   // Phone: the long-press menu's "+" opens the full emoji picker. The picker
   // lives here, not in the menu, because the menu closes on that tap.
+  // Mounted only once it is first wanted, so phones do not carry one idle
+  // picker per message.
+  const [pickerWanted, setPickerWanted] = createSignal(false);
   let openReactionPicker: (() => void) | undefined;
 
   return (
@@ -200,7 +203,10 @@ export function Message(props: Props) {
               <MessageContextMenu
                 message={props.message}
                 quickReact={{
-                  onAddReaction: () => openReactionPicker?.(),
+                  onAddReaction: () =>
+                    openReactionPicker
+                      ? openReactionPicker()
+                      : setPickerWanted(true),
                 }}
               />
             )
@@ -390,9 +396,14 @@ export function Message(props: Props) {
           }
         />
       </Show>
-      <Show when={!isFinePointer()}>
+      <Show when={!isFinePointer() && pickerWanted()}>
         <CompositionMediaPicker
-          onMessage={() => {}}
+          onMessage={(content) =>
+            props.message?.channel?.sendMessage({
+              content,
+              replies: [{ id: props.message.id, mention: true }],
+            })
+          }
           onTextReplacement={(emoji) =>
             react(
               emoji.startsWith(":")
@@ -404,11 +415,12 @@ export function Message(props: Props) {
           }
         >
           {(trigger) => {
-            openReactionPicker = () => {
-              trigger.ref(document.getElementById(props.message.id));
-              trigger.onClickEmoji();
-            };
-            return null;
+            openReactionPicker = () => trigger.onClickEmoji();
+            // First open: this mounted because "+" was pressed.
+            queueMicrotask(() => trigger.onClickEmoji());
+            // Anchor inside THIS message (the same message can be on screen
+            // twice, e.g. search results, so no getElementById).
+            return <span ref={trigger.ref} style={{ display: "block" }} />;
           }}
         </CompositionMediaPicker>
       </Show>
