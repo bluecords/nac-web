@@ -177,64 +177,6 @@ function recordUsage(key: string) {
   }
 }
 
-/**
- * Quick reactions for the phone long-press menu (Discord-style row on top of
- * the menu): this device's most-used emoji, topped up with common defaults.
- * Must be called inside a component (reads the client and server list).
- */
-const QUICK_DEFAULTS = [
-  "thumbs-up",
-  "red-heart",
-  "joy",
-  "mouth-open",
-  "cry",
-  "folded-hands",
-];
-
-export type QuickReaction =
-  | { key: string; reaction: string; text: string; emoji?: undefined }
-  | { key: string; reaction: string; emoji: Emoji; text?: undefined };
-
-export function useQuickReactions(count: number) {
-  const client = useClient();
-  const state = useState();
-  const mapping = emojiMapping as Record<string, string>;
-
-  return createMemo(() => {
-    const out: QuickReaction[] = [];
-    const keys = [
-      ...Object.entries(usage())
-        .sort((a, b) => b[1] - a[1])
-        .map(([key]) => key),
-      ...QUICK_DEFAULTS.map((name) => `u:${name}`),
-    ];
-
-    for (const key of keys) {
-      if (out.length >= count) break;
-      if (out.some((entry) => entry.key === key)) continue;
-
-      if (key.startsWith("u:")) {
-        const text = mapping[key.slice(2)];
-        if (text) out.push({ key, reaction: text, text });
-        continue;
-      }
-
-      const id = key.slice(2);
-      for (const server of state.ordering.orderedServers(client())) {
-        const emoji = server.emojis.find((e) => e.id === id);
-        if (emoji) {
-          out.push({ key, reaction: emoji.id, emoji });
-          break;
-        }
-      }
-    }
-
-    return out;
-  });
-}
-
-export { recordUsage as recordEmojiUsage };
-
 export function EmojiPicker() {
   const client = useClient();
   const state = useState();
