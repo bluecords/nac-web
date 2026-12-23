@@ -19,7 +19,7 @@ import { styled } from "styled-system/jsx";
 import { useClient } from "@revolt/client";
 import { Keybind, KeybindAction } from "@revolt/keybinds";
 import { useModals } from "@revolt/modal";
-import { useSmartParams } from "@revolt/routing";
+import { useNavigate, useSmartParams } from "@revolt/routing";
 import { useState } from "@revolt/state";
 import {
   computeUnreadInfo,
@@ -64,6 +64,7 @@ export function ForumChannel(props: ChannelPageProps) {
   const client = useClient();
   const { openModal } = useModals();
   const params = useSmartParams();
+  const navigate = useNavigate();
   const state = useState();
 
   const [selectedPostId, setSelectedPostId] = createSignal<string>();
@@ -73,7 +74,7 @@ export function ForumChannel(props: ChannelPageProps) {
   // message-search / pinned-posts panel. Reset when the channel changes.
   const isMobile = () =>
     typeof window !== "undefined" &&
-    window.matchMedia("(max-width: 768px)").matches;
+    window.matchMedia("(max-width: 900px)").matches;
 
   // Per-forum, chosen by admins in channel settings: a text-first list or an
   // image gallery (two columns on phones). Ruled by Bunjie 2026-09-24.
@@ -81,9 +82,50 @@ export function ForumChannel(props: ChannelPageProps) {
 
   // Closing a post - shared by the in-post back arrow and the hardware/browser
   // back button (see the effect below and MobileNav.tsx's popstate handler).
+  //
+  // A post opened from a link or notification has its id in the address, and
+  // the deep-link effect below reopens whatever that id names each time the
+  // messages reload - so closing it also takes the id out of the address.
+  // `replace`, because on phones this also runs from the back button, after
+  // the post's history entry has already been popped. Reported 2026-12-08.
   function closePost() {
     setSelectedPostId(undefined);
+    if (params().messageId) {
+      const serverId = params().serverId;
+      navigate(
+        serverId
+          ? `/server/${serverId}/channel/${props.channel.id}`
+          : `/channel/${props.channel.id}`,
+        { replace: true },
+      );
+    }
     reload();
+  }
+
+  // The in-post back arrow (and a remote delete of the open post). On phones
+  // the post owns a history entry (see the effect below); leaving it in place
+  // meant the next hardware back landed on the post's address again and the
+  // deep-link effect reopened it under the channel drawer. So step back out
+  // of that entry instead, and let MobileNav's popstate handler close the
+  // post exactly as the hardware back button does. Only when the entry on top
+  // IS that post's (marked when pushed): if something else is on top - a
+  // menu or viewer still open, or the post deleted under one - close directly
+  // rather than step back out of the wrong entry. Only for a post opened from
+  // a link (its id in the address): a post opened by tapping it leaves its
+  // entry in place as before, so the next back still opens the channel drawer
+  // instead of leaving the forum (or the installed app).
+  function leavePost() {
+    const postId = selectedPostId();
+    if (
+      isMobile() &&
+      postId &&
+      params().messageId &&
+      history.state?.forumPost === postId
+    ) {
+      history.back();
+      return;
+    }
+    closePost();
   }
 
   // On mobile, opening a post pushes one buffer entry into browser history -
@@ -96,7 +138,7 @@ export function ForumChannel(props: ChannelPageProps) {
   // handling resumes once no post is open.
   createEffect(() => {
     if (isMobile() && selectedPostId()) {
-      history.pushState(null, "", location.href);
+      history.pushState({ forumPost: selectedPostId() }, "", location.href);
       setForumBackHandler(closePost);
     } else {
       setForumBackHandler(undefined);
@@ -108,10 +150,20 @@ export function ForumChannel(props: ChannelPageProps) {
     state: "default",
   });
 
+  // Moving to another forum also closes the open post. Forum-to-forum keeps
+  // this component mounted (ChannelPage's ForumChannel <Match> just gets a new
+  // channel), so without this the previous forum's post stayed on screen under
+  // the new forum's header, and a reply typed there was sent to the new forum
+  // as a reply to a post it does not contain. Reported 2026-12-08 ("Stuck in
+  // Channel", NAC Help). Declared before the deep-link effect below, so a link
+  // straight to a post in the new forum still opens it.
   createEffect(
     on(
       () => props.channel.id,
-      () => setSidebarState({ state: "default" }),
+      () => {
+        setSidebarState({ state: "default" });
+        setSelectedPostId(undefined);
+      },
     ),
   );
 
@@ -176,7 +228,11 @@ export function ForumChannel(props: ChannelPageProps) {
   const [loading, setLoading] = createSignal(true);
 
   async function reload() {
+    // Dropped if the member moved to another forum while this was loading,
+    // so one forum's posts never land in the next one's list.
+    const channelId = props.channel.id;
     const msgs = await fetchAllMessages(props.channel);
+    if (props.channel.id !== channelId) return;
     setMessages(msgs);
     setLoading(false);
   }
@@ -820,7 +876,11 @@ export function ForumChannel(props: ChannelPageProps) {
                               </InlineTags>
                             </Show>
                             <Meta>
-                              <Avatar src={post.animatedAvatarURL} size={18} />
+                              <Avatar
+                                src={post.animatedAvatarURL}
+                                size={18}
+                                fallback={post.username}
+                              />
                               <MetaName>
                                 <Text class="label" size="small">
                                   {post.username}
@@ -897,7 +957,7 @@ export function ForumChannel(props: ChannelPageProps) {
                   ? params().messageId
                   : undefined
               }
-              onBack={closePost}
+              onBack={leavePost}
             />
           </Show>
         </MainColumn>

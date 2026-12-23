@@ -146,7 +146,18 @@ function Floating(props: FloatingElement & { mouseX: number; mouseY: number }) {
     whileElementsMounted:
       props.show()?.tooltip || props.show()?.autoComplete
         ? autoUpdate
-        : undefined,
+        : // Menus and cards: re-place only when their own size changes. A
+          // person's menu can open as one "Loading" row and grow once their
+          // membership arrives; placed once at the small size, the grown menu
+          // ran off the bottom of a phone and Kick/Ban could not be reached.
+          // Scroll/resize tracking stays off, as before.
+          (reference, floatingEl, update) =>
+            autoUpdate(reference, floatingEl, update, {
+              ancestorScroll: false,
+              ancestorResize: false,
+              elementResize: true,
+              layoutShift: false,
+            }),
   });
 
   /**
@@ -231,7 +242,11 @@ function Floating(props: FloatingElement & { mouseX: number; mouseY: number }) {
           position: position.strategy,
           top: `${position.y ?? 0}px`,
           left: `${position.x ?? 0}px`,
-          "z-index": props.show()?.userCard ? "99" : "999",
+          // Card at 600: above the full-screen phone overlays (members,
+          // search, messages at 500) which now open people as this card, and
+          // still under dialogs (998) and menus (999) - its own "..." menu
+          // must land on top of it.
+          "z-index": props.show()?.userCard ? "600" : "999",
         }}
       >
         <Switch>

@@ -18,6 +18,7 @@ import {
   Spoiler,
 } from "@revolt/ui/components/utils";
 
+import { isFinePointer } from "../composition/picker/pointer";
 import { FileInfo } from "./FileInfo";
 import { TextFile } from "./TextFile";
 
@@ -26,6 +27,10 @@ import { TextFile } from "./TextFile";
  */
 export const AttachmentContainer = styled(Column, {
   base: {
+    // Never grow wider than the message, so a long filename cannot push
+    // the download button off-screen on mobile.
+    maxWidth: "100%",
+    minWidth: 0,
     padding: "var(--gap-md)",
     borderRadius: "var(--borderRadius-md)",
     color: "var(--md-sys-color-inverse-on-surface)",
@@ -73,12 +78,16 @@ export function Attachment(props: { file: File; message?: Message }) {
               loading="lazy"
               src={props.file.createFileURL()}
               use:floating={{
-                contextMenu: () => (
-                  <MessageContextMenu
-                    message={props.message}
-                    file={props.file}
-                  />
-                ),
+                // Phone: no menu of its own, so a long-press reaches the
+                // message's Discord-style menu (quick reactions, no mod items).
+                contextMenu: isFinePointer()
+                  ? () => (
+                      <MessageContextMenu
+                        message={props.message}
+                        file={props.file}
+                      />
+                    )
+                  : undefined,
               }}
             />
           </Show>
@@ -101,12 +110,16 @@ export function Attachment(props: { file: File; message?: Message }) {
               preload="metadata"
               src={props.file.originalUrl}
               use:floating={{
-                contextMenu: () => (
-                  <MessageContextMenu
-                    message={props.message}
-                    file={props.file}
-                  />
-                ),
+                // Phone: no menu of its own, so a long-press reaches the
+                // message's Discord-style menu (quick reactions, no mod items).
+                contextMenu: isFinePointer()
+                  ? () => (
+                      <MessageContextMenu
+                        message={props.message}
+                        file={props.file}
+                      />
+                    )
+                  : undefined,
               }}
             />
           </Show>
@@ -120,12 +133,16 @@ export function Attachment(props: { file: File; message?: Message }) {
               controls
               src={props.file.originalUrl}
               use:floating={{
-                contextMenu: () => (
-                  <MessageContextMenu
-                    message={props.message}
-                    file={props.file}
-                  />
-                ),
+                // Phone: no menu of its own, so a long-press reaches the
+                // message's Discord-style menu (quick reactions, no mod items).
+                contextMenu: isFinePointer()
+                  ? () => (
+                      <MessageContextMenu
+                        message={props.message}
+                        file={props.file}
+                      />
+                    )
+                  : undefined,
               }}
             />
           </SizedContent>

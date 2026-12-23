@@ -1,7 +1,7 @@
 import { BiSolidFile } from "solid-icons/bi";
 import { Match, Show, Switch } from "solid-js";
 
-import { Trans } from "@lingui-solid/solid/macro";
+import { Trans, useLingui } from "@lingui-solid/solid/macro";
 import { type Message } from "stoat.js";
 import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
@@ -106,6 +106,7 @@ const Link = styled("a", {
  * Message being replied to
  */
 export function MessageReply(props: Props) {
+  const { t } = useLingui();
   const renderReplyContent = (content: string) => {
     if (content.length > 128) {
       content = content.slice(0, 128) + "...";
@@ -125,11 +126,19 @@ export function MessageReply(props: Props) {
             class={user()}
             use:floating={floatingUserMenusFromMessage(props.message!)}
           >
-            <Avatar src={props.message!.avatarURL} size={14} />
+            <Avatar
+              src={props.message!.avatarURL}
+              size={14}
+              fallback={props.message!.username}
+            />
             <NonBreakingText>
               <Username
                 colour={props.message!.roleColour!}
-                username={(props.mention ? "@" : "") + props.message!.username}
+                username={
+                  (props.mention ? "@" : "") +
+                  // never concatenate a missing name into "undefined"
+                  (props.message!.username ?? t`Unknown user`)
+                }
               />
             </NonBreakingText>
           </div>

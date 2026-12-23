@@ -3,19 +3,18 @@ import {
   Match,
   Show,
   Switch,
-  createMemo,
-  createSignal,
-  on,
   createEffect,
+  createMemo,
+  on,
 } from "solid-js";
 
 import { Channel, ServerMember } from "stoat.js";
 
+import { floatingUserMenus } from "@revolt/app/menus/UserContextMenu";
 import { useClient } from "@revolt/client";
 import { useSmartParams } from "@revolt/routing";
 import { Avatar, UserStatus } from "@revolt/ui";
 
-import { MobileMemberProfile } from "./MobileMemberProfile";
 import { useMobileNav } from "./MobileNavContext";
 
 const LARGE_SERVERS = [
@@ -31,27 +30,31 @@ const LARGE_SERVERS = [
 
 /**
  * Full-screen members overlay for mobile.
- * Tap a member → full-screen profile. Back arrow → list. Back arrow → chat.
+ * Tap (or hold) a member → the same person card used everywhere else, whose
+ * "..." is the same menu. One surface per person (Bunjie, 2026-12-01). The
+ * old full-screen profile page had its own buttons and its own copy of the
+ * staff rules; it is gone. Back arrow → chat.
  */
 export function MobileMembersOverlay() {
   const { membersOpen, closeMembers } = useMobileNav();
   const params = useSmartParams();
   const client = useClient();
 
-  const [selectedMember, setSelectedMember] = createSignal<ServerMember | null>(
-    null,
+  // Leaving this channel (e.g. Message on a person's card opens their DM)
+  // must take this full-screen list with it, or it sits over the DM and
+  // blocks every tap there.
+  createEffect(
+    on(
+      () => params().channelId,
+      () => closeMembers(),
+      { defer: true },
+    ),
   );
 
   const channel = () => {
     const { channelId } = params();
     return channelId ? client()?.channels.get(channelId) : undefined;
   };
-
-  createEffect(
-    on(membersOpen, (open) => {
-      if (!open) setSelectedMember(null);
-    }),
-  );
 
   return (
     <Show when={membersOpen()}>
@@ -65,19 +68,8 @@ export function MobileMembersOverlay() {
         }}
       >
         <Switch>
-          <Match when={selectedMember()}>
-            <MobileMemberProfile
-              member={selectedMember()!}
-              onBack={() => setSelectedMember(null)}
-              onNavigated={closeMembers}
-            />
-          </Match>
           <Match when={channel()?.type === "TextChannel"}>
-            <MobileMemberList
-              channel={channel()!}
-              onSelect={setSelectedMember}
-              onClose={closeMembers}
-            />
+            <MobileMemberList channel={channel()!} onClose={closeMembers} />
           </Match>
         </Switch>
       </div>
@@ -85,11 +77,7 @@ export function MobileMembersOverlay() {
   );
 }
 
-function MobileMemberList(props: {
-  channel: Channel;
-  onSelect: (m: ServerMember) => void;
-  onClose: () => void;
-}) {
+function MobileMemberList(props: { channel: Channel; onClose: () => void }) {
   const client = useClient();
 
   createEffect(
@@ -146,11 +134,10 @@ function MobileMemberList(props: {
     ];
 
     for (const g of groups) {
-      const ms = (byRole[g.id] ?? []).sort(
-        (a, b) =>
-          (a.nickname ?? a.user?.displayName ?? "").localeCompare(
-            b.nickname ?? b.user?.displayName ?? "",
-          ),
+      const ms = (byRole[g.id] ?? []).sort((a, b) =>
+        (a.nickname ?? a.user?.displayName ?? "").localeCompare(
+          b.nickname ?? b.user?.displayName ?? "",
+        ),
       );
       if (!ms.length) continue;
       entries.push({ t: "header", name: g.name, count: ms.length });
@@ -252,7 +239,6 @@ function MobileMemberList(props: {
               <Match when={entry.t === "member"}>
                 <MemberRow
                   member={(entry as { member: ServerMember }).member}
-                  onSelect={props.onSelect}
                 />
               </Match>
             </Switch>
@@ -263,10 +249,7 @@ function MobileMemberList(props: {
   );
 }
 
-function MemberRow(props: {
-  member: ServerMember;
-  onSelect: (m: ServerMember) => void;
-}) {
+function MemberRow(props: { member: ServerMember }) {
   const user = () => props.member.user!;
   const displayName = () =>
     props.member.nickname ?? user().displayName ?? user().username;
@@ -287,7 +270,7 @@ function MemberRow(props: {
           ? "var(--md-sys-color-on-surface)"
           : "var(--md-sys-color-on-surface-variant)",
       }}
-      onClick={() => props.onSelect(props.member)}
+      use:floating={floatingUserMenus(user(), props.member)}
     >
       <Avatar
         size={36}

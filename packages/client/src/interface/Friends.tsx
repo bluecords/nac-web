@@ -4,6 +4,7 @@ import {
   Match,
   Show,
   Switch,
+  createEffect,
   createMemo,
   createSignal,
   splitProps,
@@ -17,6 +18,7 @@ import { styled } from "styled-system/jsx";
 import { UserContextMenu } from "@revolt/app";
 import { useClient } from "@revolt/client";
 import { useModals } from "@revolt/modal";
+import { useLocation } from "@revolt/routing";
 import {
   Avatar,
   Badge,
@@ -101,6 +103,16 @@ export function Friends() {
   };
 
   const [page, setPage] = createSignal("online");
+
+  // `?tab=pending` opens the Pending list (used by the friend-request banner).
+  // Read through the router: window.location is not updated yet when this
+  // page is created by an in-app navigation.
+  const location = useLocation();
+  createEffect(() => {
+    if (new URLSearchParams(location.search).get("tab") === "pending") {
+      setPage("pending");
+    }
+  });
 
   return (
     <Base>

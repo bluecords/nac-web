@@ -13,6 +13,7 @@ import { useState } from "@revolt/state";
 import { Text } from "@revolt/ui";
 import { TextEditor2 } from "@revolt/ui/components/features/texteditor/TextEditor2";
 import { useSearchSpace } from "@revolt/ui/components/utils/autoComplete";
+import { resolveTypedMentions } from "@revolt/ui/components/utils/typedMentions";
 
 export function EditMessage(props: { message: Message }) {
   const { t } = useLingui();
@@ -32,7 +33,12 @@ export function EditMessage(props: { message: Message }) {
       // over the wire and handled by the backend (same gap as forum_tags).
       const edit: Parameters<Message["edit"]>[0] & { attachments?: string[] } =
         {};
-      if (data.content) edit.content = data.content;
+      if (data.content)
+        edit.content = resolveTypedMentions(
+          client(),
+          props.message.channel,
+          data.content,
+        );
       if (data.fileIds.length) {
         edit.attachments = await state.draft.uploadFiles(
           client(),

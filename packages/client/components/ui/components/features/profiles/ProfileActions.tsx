@@ -5,8 +5,14 @@ import { ServerMember, User } from "stoat.js";
 import { styled } from "styled-system/jsx";
 
 import { UserContextMenu } from "@revolt/app";
-import { isIgnored, removeIgnored } from "@revolt/client";
+import {
+  canEditIdentity,
+  isIgnored,
+  removeIgnored,
+  useClient,
+} from "@revolt/client";
 import { useModals } from "@revolt/modal";
+import { useSmartParams } from "@revolt/routing";
 
 import MdCancel from "@material-design-icons/svg/filled/cancel.svg?component-solid";
 import MdEdit from "@material-design-icons/svg/filled/edit.svg?component-solid";
@@ -32,6 +38,15 @@ export function ProfileActions(props: {
 }) {
   const navigate = useNavigate();
   const { openModal, showError } = useModals();
+  const client = useClient();
+  const params = useSmartParams();
+
+  // The channel in view, so the card's "..." carries the same
+  // channel items (Mention, group options) that holding a name used to.
+  const channel = () => {
+    const id = params().channelId;
+    return id ? client().channels.get(id) : undefined;
+  };
 
   /**
    * Open direct message channel
@@ -108,12 +123,7 @@ export function ProfileActions(props: {
       <Show
         when={
           props.member
-            ? props.user.self
-              ? props.member.server!.havePermission("ChangeNickname") ||
-                props.member.server!.havePermission("ChangeAvatar")
-              : (props.member.server!.havePermission("ManageNicknames") ||
-                  props.member.server!.havePermission("RemoveAvatars")) &&
-                props.member.inferiorTo(props.member!.server!.member!)
+            ? canEditIdentity(props.member, props.user)
             : props.user.self
         }
       >
@@ -125,7 +135,11 @@ export function ProfileActions(props: {
       <IconButton
         use:floating={{
           contextMenu: () => (
-            <UserContextMenu user={props.user} member={props.member} />
+            <UserContextMenu
+              user={props.user}
+              member={props.member}
+              channel={channel()}
+            />
           ),
           contextMenuHandler: "click",
         }}

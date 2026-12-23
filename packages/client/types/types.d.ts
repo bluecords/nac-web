@@ -99,6 +99,12 @@ declare module "solid-js" {
         };
         contextMenu?: Component;
         contextMenuHandler?: "click" | "contextmenu";
+        /**
+         * On touch, a long-press opens the user card instead of the context
+         * menu, so a person has ONE surface on a phone: tap or hold, same
+         * card, whose "..." is the menu. Desktop right-click is unchanged.
+         */
+        longPressCard?: boolean;
         autoComplete?: {
           state: Accessor<AutoCompleteState>;
           selection: Accessor<number>;

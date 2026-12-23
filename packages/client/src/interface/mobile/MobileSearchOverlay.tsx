@@ -1,15 +1,10 @@
-import {
-  Show,
-  createEffect,
-  createSignal,
-  on,
-  onMount,
-} from "solid-js";
+import { Show, createEffect, createSignal, on, onMount } from "solid-js";
 
-import { Channel, ServerMember } from "stoat.js";
+import { Channel } from "stoat.js";
+
+import { useSmartParams } from "@revolt/routing";
 
 import { TextSearchSidebar } from "../channels/text/TextSearchSidebar";
-import { MobileMemberProfile } from "./MobileMemberProfile";
 import { useMobileNav } from "./MobileNavContext";
 
 /**
@@ -20,14 +15,18 @@ export function MobileSearchOverlay(props: { channel: Channel }) {
   const [query, setQuery] = createSignal("");
   let inputRef: HTMLInputElement | undefined;
 
-  const [selectedMember, setSelectedMember] = createSignal<ServerMember | null>(
-    null,
-  );
-
+  // Same as the members list: going to another channel (a result, or
+  // Message on a person's card) closes this overlay.
+  const params = useSmartParams();
   createEffect(
-    on(searchOpen, (open) => {
-      if (!open) setSelectedMember(null);
-    }),
+    on(
+      () => params().channelId,
+      () => {
+        setQuery("");
+        closeSearch();
+      },
+      { defer: true },
+    ),
   );
 
   onMount(() => {
@@ -85,7 +84,10 @@ export function MobileSearchOverlay(props: { channel: Channel }) {
             }}
           />
           <button
-            onClick={() => { setQuery(""); closeSearch(); }}
+            onClick={() => {
+              setQuery("");
+              closeSearch();
+            }}
             style={{
               background: "none",
               border: "none",
@@ -97,7 +99,12 @@ export function MobileSearchOverlay(props: { channel: Channel }) {
               color: "var(--md-sys-color-on-surface-variant)",
             }}
           >
-            <span style={{ "font-family": "Material Symbols Outlined", "font-size": "22px" }}>
+            <span
+              style={{
+                "font-family": "Material Symbols Outlined",
+                "font-size": "22px",
+              }}
+            >
               close
             </span>
           </button>
@@ -122,56 +129,34 @@ export function MobileSearchOverlay(props: { channel: Channel }) {
             }
           }}
         >
-          <Show when={query().trim().length > 0} fallback={
-            <div style={{
-              display: "flex",
-              "align-items": "center",
-              "justify-content": "center",
-              height: "100%",
-              color: "var(--md-sys-color-on-surface-variant)",
-              "font-size": "14px",
-            }}>
-              Type to search messages and people
-            </div>
-          }>
+          <Show
+            when={query().trim().length > 0}
+            fallback={
+              <div
+                style={{
+                  display: "flex",
+                  "align-items": "center",
+                  "justify-content": "center",
+                  height: "100%",
+                  color: "var(--md-sys-color-on-surface-variant)",
+                  "font-size": "14px",
+                }}
+              >
+                Type to search messages and people
+              </div>
+            }
+          >
             {/* People search lives in TextSearchSidebar, which desktop renders
-                too - so both surfaces get it from one implementation. This
-                overlay only supplies what is mobile-specific: opening the
-                full-screen member profile instead of the profile modal. */}
+                too - so both surfaces get it from one implementation, and a
+                person opens the same profile on both (one surface per
+                person, Bunjie 2026-12-01). */}
             <TextSearchSidebar
               channel={props.channel}
               query={{ query: query().trim() }}
-              onSelectPerson={setSelectedMember}
             />
           </Show>
         </div>
-
-        {/* Tapping a person opens the same full-screen profile the members
-            list opens, rather than inventing a second way to look at someone. */}
-        <Show when={selectedMember()}>
-          {(member) => (
-            <div
-              style={{
-                position: "absolute",
-                inset: "0",
-                display: "flex",
-                "flex-direction": "column",
-                background: "var(--md-sys-color-surface-container-low)",
-              }}
-            >
-              <MobileMemberProfile
-                member={member()}
-                onBack={() => setSelectedMember(null)}
-                onNavigated={() => {
-                  setQuery("");
-                  closeSearch();
-                }}
-              />
-            </div>
-          )}
-        </Show>
       </div>
     </Show>
   );
 }
-

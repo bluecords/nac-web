@@ -25,14 +25,6 @@ const PEOPLE_DEBOUNCE_MS = 250;
 export function TextSearchSidebar(props: {
   channel: Channel;
   query: Omit<API.DataMessageSearch, "include_users">;
-  /**
-   * What to do when a person is chosen.
-   *
-   * Mobile passes its own handler so it can open the full-screen member
-   * profile it already uses elsewhere. Desktop leaves it out and gets the
-   * standard user-profile modal.
-   */
-  onSelectPerson?: (member: ServerMember) => void;
 }) {
   const [sort, setSort] = createSignal<API.DataMessageSearch["sort"]>("Latest");
   const { openModal } = useModals();
@@ -73,10 +65,10 @@ export function TextSearchSidebar(props: {
   );
 
   /**
-   * Open a person, however this surface prefers to.
+   * Open a person: the same profile on phone and desktop (the phone used to
+   * open its own full-screen page with its own buttons and rules).
    */
   function selectPerson(member: ServerMember) {
-    if (props.onSelectPerson) return props.onSelectPerson(member);
     if (member.user) openModal({ type: "user_profile", user: member.user });
   }
 
@@ -130,7 +122,10 @@ export function TextSearchSidebar(props: {
         >
           <For each={people()}>
             {(member) => (
-              <PersonRow member={member} onSelect={() => selectPerson(member)} />
+              <PersonRow
+                member={member}
+                onSelect={() => selectPerson(member)}
+              />
             )}
           </For>
         </Show>

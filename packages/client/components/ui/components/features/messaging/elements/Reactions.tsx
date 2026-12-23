@@ -33,6 +33,12 @@ interface Props {
   userId?: string;
 
   /**
+   * Open the full list of who reacted (right-click, or long-press on a phone)
+   * @param reaction ID of the reaction that was pressed
+   */
+  onViewReactions?(reaction: string): void;
+
+  /**
    * Add a reaction
    * @param reaction ID
    */
@@ -103,6 +109,7 @@ export function Reactions(props: Props) {
               reaction={entry}
               active={props.reactions?.get(entry)?.has(props.userId!)}
               users={props.reactions?.get(entry)}
+              onViewReactions={props.onViewReactions}
               addReaction={props.addReaction}
               removeReaction={props.removeReaction}
             />
@@ -117,6 +124,7 @@ export function Reactions(props: Props) {
               reaction={entry}
               active={props.reactions?.get(entry)?.has(props.userId!)}
               users={props.reactions?.get(entry)}
+              onViewReactions={props.onViewReactions}
               addReaction={props.addReaction}
               removeReaction={props.removeReaction}
             />
@@ -160,16 +168,57 @@ function Reaction(props: {
   reaction: string;
   active?: boolean;
   users?: Set<string>;
+  onViewReactions?(reaction: string): void;
   addReaction(id: string): void;
   removeReaction(id: string): void;
 }) {
   const { t } = useLingui();
   const users = useUsers(() => [...(props.users?.values() ?? [])]);
 
+  // Long-press on a touch screen opens the reactions window (hover tooltips
+  // do not exist there). Android also fires `contextmenu` at about the same
+  // moment, so remember when we last opened it to avoid doing it twice.
+  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  let pressStart: [number, number] = [0, 0];
+  let openedAt = 0;
+
+  function openWindow() {
+    openedAt = Date.now();
+    props.onViewReactions?.(props.reaction);
+  }
+
+  function cancelPress() {
+    clearTimeout(pressTimer);
+  }
+
+  function onPointerDown(e: PointerEvent) {
+    if (e.pointerType === "mouse" || !props.onViewReactions) return;
+    e.stopPropagation(); // keep the message's own long-press menu out of it
+    pressStart = [e.clientX, e.clientY];
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(openWindow, 500);
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (Math.hypot(e.clientX - pressStart[0], e.clientY - pressStart[1]) > 10) {
+      cancelPress();
+    }
+  }
+
+  function onContextMenu(e: MouseEvent) {
+    if (!props.onViewReactions) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (Date.now() - openedAt > 1000) openWindow();
+  }
+
   /**
    * Handle toggling reaction
    */
   function onClick() {
+    // The lift after a long-press must not also toggle the reaction
+    if (Date.now() - openedAt < 1000) return;
+
     if (props.active) {
       props.removeReaction(props.reaction);
     } else {
@@ -181,27 +230,24 @@ function Reaction(props: {
    * Generate list of users
    */
   const peopleList = () => {
-    const all = users();
-    const list = all.filter((user) => user);
-    const unknown =
-      all.filter((user) => !user).length + Math.max(0, list.length - 3);
+    const total = props.users?.size ?? 0;
+    const names = users()
+      .filter((user) => user)
+      .slice(0, 3)
+      .map((user) => user?.username);
 
-    const usernames = list
-      .slice(0, 2)
-      .map((user) => user?.username)
-      .join(", ");
+    // Everyone who reacted but is not named above (not loaded yet, or
+    // beyond the first three), so the count always adds up to the number
+    // on the button.
+    const others = Math.max(0, total - names.length);
+    const list = names.join(", ");
 
-    if (unknown) {
-      if (usernames) {
-        return t`${usernames} and ${unknown} others reacted`;
-      } else if (unknown === 1) {
-        return t`1 person reacted`;
-      } else {
-        return t`${unknown} reacted`;
-      }
-    } else {
-      return t`${usernames} reacted`;
+    if (!names.length) {
+      return others === 1 ? t`1 person reacted` : t`${others} reacted`;
     }
+    if (others === 0) return t`${list} reacted`;
+    if (others === 1) return t`${list} and 1 other reacted`;
+    return t`${list} and ${others} others reacted`;
   };
 
   return (
@@ -219,7 +265,18 @@ function Reaction(props: {
       )}
       aria={peopleList()}
     >
-      <ReactionBase active={props.active} onClick={onClick}>
+      <ReactionBase
+        active={props.active}
+        onClick={onClick}
+        // Native (on:) listeners, so they run before the message's own
+        // right-click / long-press menu and can claim the gesture for the
+        // reactions window instead of letting the message menu open.
+        on:contextmenu={onContextMenu}
+        on:pointerdown={onPointerDown}
+        on:pointermove={onPointerMove}
+        on:pointerup={cancelPress}
+        on:pointercancel={cancelPress}
+      >
         <Ripple />
         <Emoji emoji={props.reaction} /> {props.users?.size || 0}
       </ReactionBase>
@@ -328,11 +385,8 @@ const List = styled("div", {
  */
 const PeopleList = styled("span", {
   base: {
-    lineClamp: 2,
-    // display: "-webkit-box",
-    // WebkitLineClamp: 2,
-    // WebkitBoxOrient: "vertical",
-    maxWidth: "200px",
+    lineClamp: 4,
+    maxWidth: "280px",
     overflow: "hidden",
     whiteSpace: "pre-wrap",
     textOverflow: "ellipsis",

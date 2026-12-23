@@ -35,7 +35,6 @@ export {
   removeIgnored,
   toggleIgnored,
 } from "./Ignored";
-export { memberRoles, setMemberRole } from "./MemberRoleEdits";
 export {
   grantMediaConsent,
   MEDIA_ACK_KEY,
@@ -44,6 +43,14 @@ export {
   resetMediaConsent,
   withdrawMediaConsent,
 } from "./MediaConsent";
+export { memberRoles, setMemberRole } from "./MemberRoleEdits";
+export {
+  canEditIdentity,
+  ensureServerMember,
+  isNotFound,
+  SYSTEM_USER_ID,
+  useServerMember,
+} from "./ServerMember";
 
 export {
   embedAckKey,

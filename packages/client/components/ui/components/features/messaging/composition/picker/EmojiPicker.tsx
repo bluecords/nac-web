@@ -4,6 +4,8 @@ import {
   Switch,
   createMemo,
   createSignal,
+  onCleanup,
+  onMount,
   useContext,
 } from "solid-js";
 
@@ -19,6 +21,7 @@ import { useState } from "@revolt/state";
 import { Avatar, Ripple, TextField } from "@revolt/ui/components/design";
 import { Row } from "@revolt/ui/components/layout";
 
+import { recordUsage, usage } from "./emojiUsage";
 import { isFinePointer } from "./pointer";
 
 import emojiMapping from "../../../../../emojiMapping.json";
@@ -65,7 +68,89 @@ type Item =
       text: string;
     };
 
+/** Width of one emoji cell, in px (matches the `itemSize` given below). */
+const CELL = 40;
+
+/** Columns assumed until the grid has been measured. */
 const COLUMNS = 10;
+
+/**
+ * Extra search words per emoji (keys are names from emojiMapping.json), so a
+ * member can find "folded-hands" by typing "prayer" instead of hunting through
+ * every hand.
+ */
+const ALIASES: Record<string, string[]> = {
+  "folded-hands": [
+    "pray",
+    "prayer",
+    "praying",
+    "please",
+    "thanks",
+    "thank you",
+    "namaste",
+    "hope",
+    "amen",
+  ],
+  "raising-hands": ["praise", "worship", "hallelujah", "celebrate", "hooray"],
+  clap: ["clapping", "applause", "bravo", "well done"],
+  "thumbs-up": ["like", "yes", "approve", "good", "agree"],
+  "thumbs-down": ["dislike", "no", "disapprove", "bad"],
+  ok: ["okay", "fine", "perfect"],
+  "gesture-ok": ["okay", "fine", "perfect"],
+  wave: ["hello", "hi", "bye", "goodbye", "hand"],
+  muscle: ["strong", "strength", "flex", "bicep"],
+  "red-heart": ["love", "like"],
+  heart: ["love"],
+  "heart-eyes": ["love", "adore"],
+  "loudly-crying": ["sob", "sad", "cry", "crying", "tears"],
+  "holding-back-tears": ["touched", "moved", "grateful"],
+  joy: ["lol", "laugh", "laughing", "funny", "tears of joy"],
+  rofl: ["lol", "funny", "laugh", "laughing"],
+  pleading: ["please", "beg", "puppy eyes"],
+  fire: ["lit", "hot", "flame"],
+  "latin-cross": ["jesus", "christian", "christ", "church", "faith"],
+  church: ["christian", "worship", "faith"],
+  "open-book": ["bible", "read", "scripture"],
+  books: ["bible", "read", "library"],
+  peace: ["dove"],
+  "peace-symbol": ["peace"],
+  sparkles: ["shiny", "magic", "new", "glitter"],
+  "party-popper": ["celebrate", "congratulations", "tada", "party"],
+  "partying-face": ["celebrate", "party", "birthday"],
+  "check-mark-button": ["yes", "done", "correct", "complete"],
+  skull: ["dead", "death", "dying"],
+  eyes: ["look", "looking", "watching"],
+  "hug-face": ["hug", "hugging"],
+  hugging: ["hug", "hug-face"],
+  sleepy: ["tired", "sleep", "zzz"],
+  angry: ["mad", "upset", "furious"],
+  pouting: ["mad", "angry"],
+  smirk: ["sly", "smug"],
+  "star-struck": ["wow", "amazing", "excited"],
+  "100": ["perfect", "hundred", "score"],
+  crown: ["king", "queen", "royal"],
+  rose: ["flower", "love"],
+};
+
+/** Words an emoji can be found by: its name, and any aliases. */
+function searchWords(name: string) {
+  return `${name.replace(/-/g, " ")} ${(ALIASES[name] ?? []).join(" ")}`.toLowerCase();
+}
+
+function matchesFilter(name: string, filterText: string) {
+  const words = filterText.split(/\s+/).filter(Boolean);
+  const hay = searchWords(name);
+  return words.every((w) => hay.includes(w));
+}
+
+/** 0 when the search is an exact alias/name word, so those list first. */
+function matchRank(name: string, filterText: string) {
+  const q = filterText.trim();
+  if (name === q.replace(/\s+/g, "-")) return 0;
+  return (ALIASES[name] ?? []).includes(q) ? 0 : 1;
+}
+
+const FREQUENT_COUNT = 20;
 
 export function EmojiPicker() {
   const client = useClient();
@@ -76,7 +161,24 @@ export function EmojiPicker() {
   let serverScrollTargetElement!: HTMLDivElement;
   let emojiScrollTargetElement!: HTMLDivElement;
 
+  // How many cells actually fit across. This used to be a fixed 10, but the
+  // grid is `floor(width / 40)` wide, and on a phone the picker is narrower
+  // than 400px: 9 columns fit, the section padding assumed 10, and every row
+  // drifted one cell sideways (headings and the first emoji of each section
+  // ended up in the middle of the row).
+  const [columns, setColumns] = createSignal(COLUMNS);
+
+  onMount(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const fit = Math.floor(entry.contentRect.width / CELL);
+      if (fit > 0) setColumns(fit);
+    });
+    observer.observe(emojiScrollTargetElement);
+    onCleanup(() => observer.disconnect());
+  });
+
   const items = createMemo(() => {
+    const cols = columns();
     const filterText = filter().toLowerCase();
 
     if (filterText) {
@@ -89,12 +191,49 @@ export function EmojiPicker() {
               .map((emoji) => ({ t: 2, emoji })),
           ),
         ...Object.entries(emojiMapping)
-          .filter(([name]) => name.toLowerCase().includes(filterText))
+          .filter(([name]) => matchesFilter(name, filterText))
+          .sort(
+            ([a], [b]) =>
+              matchRank(a, filterText.trim()) - matchRank(b, filterText.trim()),
+          )
           .map(([name, text]) => ({ t: 4, name, text })),
       ] as Item[];
     }
 
     const items: Item[] = [];
+
+    // Most used on this device, above everything else.
+    const frequent = Object.entries(usage())
+      .sort((a, b) => b[1] - a[1])
+      .flatMap(([key]): Item[] => {
+        if (key.startsWith("u:")) {
+          const name = key.slice(2);
+          const text = (emojiMapping as Record<string, string>)[name];
+          return text ? [{ t: 4, name, text }] : [];
+        }
+
+        const id = key.slice(2);
+        for (const server of state.ordering.orderedServers(client())) {
+          const emoji = server.emojis.find((e) => e.id === id);
+          if (emoji) return [{ t: 2, emoji }];
+        }
+        return [];
+      })
+      .slice(0, FREQUENT_COUNT);
+
+    if (frequent.length) {
+      items.push({ t: 3, title: "Most used" });
+
+      while (items.length % cols) {
+        items.push({ t: 1 });
+      }
+
+      items.push(...frequent);
+
+      while (items.length % cols) {
+        items.push({ t: 1 });
+      }
+    }
 
     for (const server of state.ordering.orderedServers(client())) {
       const emojis = server.emojis;
@@ -106,7 +245,7 @@ export function EmojiPicker() {
         server,
       });
 
-      while (items.length % COLUMNS) {
+      while (items.length % cols) {
         items.push({ t: 1 });
       }
 
@@ -114,7 +253,7 @@ export function EmojiPicker() {
         items.push({ t: 2, emoji });
       }
 
-      while (items.length % COLUMNS) {
+      while (items.length % cols) {
         items.push({ t: 1 });
       }
     }
@@ -124,7 +263,7 @@ export function EmojiPicker() {
       title: "Default",
     });
 
-    while (items.length % COLUMNS) {
+    while (items.length % cols) {
       items.push({ t: 1 });
     }
 
@@ -140,7 +279,7 @@ export function EmojiPicker() {
   });
 
   return (
-    <Stack>
+    <Stack style={{ "--emoji-cols": String(columns()) }}>
       <TextField
         // Desktop only: on touch this focuses the field, the on-screen keyboard
         // opens over the picker, and the emoji you came for are hidden behind
@@ -238,7 +377,9 @@ const ServerOption = styled("div", {
 
 const EmojiItem = (props: { style: unknown; tabIndex: number; item: Item }) => {
   const state = useState();
-  const { onTextReplacement } = useContext(CompositionMediaPickerContext);
+  const { onTextReplacement, close } = useContext(
+    CompositionMediaPickerContext,
+  );
 
   return (
     <EmojiOption
@@ -247,14 +388,24 @@ const EmojiItem = (props: { style: unknown; tabIndex: number; item: Item }) => {
       tabIndex={props.tabIndex}
       role="listitem"
       onClick={() => {
-        if (props.item.t === 2) {
-          onTextReplacement(`:${props.item.emoji.id}:`);
-        }
+        // Copy the item FIRST. `props.item` is a live getter into the virtual
+        // list (items()[index]); recordUsage() reorders the "Most used" rows,
+        // which changes what sits at this index. Reading props.item after it
+        // picked a neighbouring emoji, or a header/spacer ("undefined").
+        const item = props.item;
 
-        if (props.item.t === 4) {
+        if (item.t === 2) {
+          onTextReplacement(`:${item.emoji.id}:`);
+          close();
+          recordUsage(`c:${item.emoji.id}`);
+        } else if (item.t === 4) {
           onTextReplacement(
-            `${UNICODE_EMOJI_PACK_PUA[state.settings.getValue("appearance:unicode_emoji")!] ?? ""}${props.item.text}`,
+            `${UNICODE_EMOJI_PACK_PUA[state.settings.getValue("appearance:unicode_emoji")!] ?? ""}${item.text}`,
           );
+          // Close after a pick so the member can see what it did (on a phone
+          // the picker covers the message it was added to). Reopen to add more.
+          close();
+          recordUsage(`u:${item.name}`);
         }
       }}
     >
@@ -303,7 +454,7 @@ const EmojiOption = styled("div", {
         display: "flex",
         alignItems: "center",
         paddingInline: "var(--gap-md)",
-        width: `calc(40px * ${COLUMNS}) !important`,
+        width: `calc(${CELL}px * var(--emoji-cols, ${COLUMNS})) !important`,
       },
     },
     {

@@ -72,6 +72,11 @@ export function UserMention(props: { userId: string; disabled?: boolean }) {
                       member={user().member}
                     />
                   ),
+                  // Holding a mention on a phone opens the same card as
+                  // tapping it (one surface per person). Voice tiles keep
+                  // their own hold menu: it carries volume/mute controls
+                  // the card does not have.
+                  longPressCard: true,
                 }
           }
         >
