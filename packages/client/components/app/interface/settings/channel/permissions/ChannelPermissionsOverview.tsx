@@ -11,6 +11,7 @@ import { Button, CategoryButton, Column, Row, Text } from "@revolt/ui";
 import { useSettingsNavigation } from "../../Settings";
 
 import { ChannelPeople } from "./ChannelPeople";
+import { isAccessRole } from "./peopleAccess";
 
 import {
   CLASS_LABEL,
@@ -154,7 +155,7 @@ export function ChannelPermissionsOverview(props: { context: Channel }) {
 
       const already = new Set((await freshChannel()).entries.map((e) => e.id));
       const classless = (s.orderedRoles ?? []).filter(
-        (role) => !role.class && !already.has(role.id),
+        (role) => !role.class && !already.has(role.id) && !isAccessRole(role),
       );
       await inSequence(classless, (role) => {
         const start = roleChannelDefaults(s, role);

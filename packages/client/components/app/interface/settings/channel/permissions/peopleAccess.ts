@@ -34,19 +34,46 @@ export function accessRoleName(channelName: string): string {
   return (ACCESS_ROLE_PREFIX + channelName).slice(0, MAX_ROLE_NAME);
 }
 
+/** Is this one of the per-channel access roles? */
+export function isAccessRole(role: { name: string }): boolean {
+  return role.name.startsWith(ACCESS_ROLE_PREFIX);
+}
+
+const VIEW_CHANNEL = 1n << 20n;
+
+/** Minimal channel shape needed to see which roles it lets in. */
+export type RoleSettings = {
+  id: string;
+  name?: string | null;
+  rolePermissions?: Record<string, { a: bigint | number }> | null;
+};
+
 /**
- * The access role that already belongs to this channel, if any: an
- * "Access: ..." role that has a setting on this channel. (Matched by having a
- * channel setting rather than by name, so renaming the channel never orphans
- * it.)
+ * The access role that belongs to this channel, if any.
+ *
+ * Having a setting here is not enough: "Add all" writes one for every role, so
+ * another channel's access role can carry one too, and editing that role would
+ * change who can see the OTHER channel. It has to actually let people view
+ * this channel, and no other channel, unless it is named after this one.
+ * (Not matched by name alone, so renaming the channel does not orphan it.)
  */
 export function findAccessRole<R extends { id: string; name: string }>(
   roles: R[],
-  channelRoleIds: string[],
+  channel: RoleSettings,
+  serverChannels: RoleSettings[],
 ): R | undefined {
-  const have = new Set(channelRoleIds);
-  return roles.find(
-    (role) => role.name.startsWith(ACCESS_ROLE_PREFIX) && have.has(role.id),
+  const canView = (c: RoleSettings, roleId: string) =>
+    (BigInt(c.rolePermissions?.[roleId]?.a ?? 0) & VIEW_CHANNEL) !== 0n;
+
+  const here = roles.filter(
+    (role) => isAccessRole(role) && canView(channel, role.id),
+  );
+
+  return (
+    here.find(
+      (role) =>
+        !serverChannels.some((c) => c.id !== channel.id && canView(c, role.id)),
+    ) ?? here.find((role) => role.name === accessRoleName(channel.name ?? ""))
   );
 }
 

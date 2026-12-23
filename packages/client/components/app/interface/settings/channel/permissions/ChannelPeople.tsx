@@ -54,7 +54,8 @@ export function ChannelPeople(props: { context: Channel }) {
   const accessRole = createMemo(() =>
     findAccessRole(
       server()?.orderedRoles ?? [],
-      Object.keys(props.context.rolePermissions ?? {}),
+      props.context,
+      server()?.channels ?? [],
     ),
   );
 
@@ -72,6 +73,19 @@ export function ChannelPeople(props: { context: Channel }) {
       search(),
     ),
   );
+
+  /**
+   * The new role reaches this client over the socket. Handing it out before
+   * then would silently drop it, and another add would make a second role.
+   */
+  async function untilKnown(roleId: string) {
+    for (let waited = 0; accessRole()?.id !== roleId; waited += 100) {
+      if (waited >= 5000) {
+        throw new Error("The access role is not ready yet. Please try again.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
 
   async function add(member: ServerMember) {
     setBusy(true);
@@ -97,6 +111,7 @@ export function ChannelPeople(props: { context: Channel }) {
           throw error;
         }
         roleId = created.id;
+        await untilKnown(roleId);
       }
 
       await setMemberRole(member, roleId, true);
