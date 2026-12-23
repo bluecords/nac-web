@@ -18,7 +18,7 @@ import {
 /**
  * "People" on a channel's access screen: give specific people a channel
  * without giving them admin rights. See `peopleAccess.ts` for why this is a
- * hidden per-channel access role underneath (a channel can only be set per
+ * per-channel access role underneath (a channel can only be set per
  * role, never per person).
  */
 export function ChannelPeople(props: { context: Channel }) {
@@ -30,10 +30,12 @@ export function ChannelPeople(props: { context: Channel }) {
   const [search, setSearch] = createSignal("");
   const [busy, setBusy] = createSignal(false);
 
-  // Creating the role and handing it out needs both of these.
+  // Creating the role, allowing it on this channel and handing it out: the
+  // API checks one of these for each step, so all three are needed.
   const allowed = () =>
     !!server()?.havePermission("ManageRole") &&
-    !!server()?.havePermission("AssignRoles");
+    !!server()?.havePermission("AssignRoles") &&
+    props.context.havePermission("ManagePermissions");
 
   const members = useQuery(() => ({
     queryKey: ["members", props.context.server?.id],
@@ -81,11 +83,20 @@ export function ChannelPeople(props: { context: Channel }) {
         const created = await server()!.createRole(
           accessRoleName(props.context.name),
         );
+        try {
+          await props.context.setPermissions(created.id, {
+            allow: Number(PARTICIPATION_ALLOW),
+            deny: 0,
+          });
+        } catch (error) {
+          // Without its channel setting the role can never be found again, so
+          // every retry would leave another stray one behind.
+          await server()!
+            .deleteRole(created.id)
+            .catch(() => {});
+          throw error;
+        }
         roleId = created.id;
-        await props.context.setPermissions(roleId, {
-          allow: Number(PARTICIPATION_ALLOW),
-          deny: 0,
-        });
       }
 
       await setMemberRole(member, roleId, true);
@@ -122,8 +133,8 @@ export function ChannelPeople(props: { context: Channel }) {
         <Text class="body">
           <Trans>
             Give specific people this channel. They can read and take part
-            normally but get no admin rights. (They are added to a hidden access
-            role for this channel, so you can always see who has it.)
+            normally but get no admin rights. They are given an access role
+            named after this channel, which shows on their profile.
           </Trans>
         </Text>
 
@@ -158,7 +169,7 @@ export function ChannelPeople(props: { context: Channel }) {
         <TextField
           label={t`Add someone by name, username or ID`}
           value={search()}
-          onChange={(e) => setSearch(e.currentTarget.value)}
+          onInput={(e) => setSearch(e.currentTarget.value)}
         />
         <For each={candidates()}>
           {(member) => (

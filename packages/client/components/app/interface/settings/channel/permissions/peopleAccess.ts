@@ -10,7 +10,7 @@
  * never get server-wide or moderator powers from it (decided 2026-10-29).
  */
 
-/** Marks the hidden role that belongs to a channel. */
+/** Marks the role that belongs to a channel. */
 export const ACCESS_ROLE_PREFIX = "Access: ";
 
 /** Role names are limited to 32 characters. */
